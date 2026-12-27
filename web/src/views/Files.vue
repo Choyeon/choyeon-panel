@@ -512,8 +512,8 @@ function onChecked(keys: Array<string | number>) {
 
     <NCard size="small" style="margin-bottom: var(--space-4)" :content-style="{ padding: 'var(--space-3) var(--space-4)' }">
       <NSpace vertical :size="12">
-        <NSpace align="center" justify="space-between" style="width: 100%">
-          <NBreadcrumb>
+        <div class="path-toolbar">
+          <NBreadcrumb class="file-path">
             <NBreadcrumbItem>
               <NButton text type="primary" size="tiny" @click="load(curRoot)">{{ curRoot }}</NButton>
             </NBreadcrumbItem>
@@ -521,20 +521,20 @@ function onChecked(keys: Array<string | number>) {
               <NButton text size="tiny" style="color: var(--cp-text-dim)" @click="load(crumbPath(i))">{{ c }}</NButton>
             </NBreadcrumbItem>
           </NBreadcrumb>
-          <NSpace :size="6">
-            <NButton v-for="q in quick" :key="q" size="tiny" :tertiary="path === q" @click="load(q)">{{ q }}</NButton>
-          </NSpace>
-        </NSpace>
-        <NSpace :size="8">
-          <NInput v-model:value="newFolder" placeholder="新文件夹名称" style="width: 220px; max-width: 100%" size="small" @keyup.enter="mkdir">
+          <div class="file-roots">
+            <NButton v-for="q in quick" :title="q" :key="q" size="tiny" :tertiary="path === q" @click="load(q)">{{ q }}</NButton>
+          </div>
+        </div>
+        <div class="mkdir-row">
+          <NInput v-model:value="newFolder" :input-props="{ 'aria-label': '新文件夹名称' }" placeholder="新文件夹名称" style="width: 220px; max-width: 100%" size="small" @keyup.enter="mkdir">
             <template #prefix><NIcon :component="icons.FolderOutline" /></template>
           </NInput>
           <NButton size="small" :loading="busyOp === 'mkdir'" :disabled="!!busyOp" :icon="icon('AddOutline', 14)" @click="mkdir">新建目录</NButton>
-        </NSpace>
+        </div>
       </NSpace>
     </NCard>
 
-    <NText depth="3" style="font-size: var(--fs-xs); display: block; margin-bottom: var(--space-3)">
+    <NText depth="3" class="cp-break" style="font-size: var(--fs-xs); display: block; margin-bottom: var(--space-3)">
       可访问范围：{{ quick.join('、') || '（未配置 CP_FILE_ROOTS）' }}。点击文件名直接在线编辑；勾选多项可打包成 tar.gz，也可复制/剪切后到别的目录粘贴（剪贴板只在本页有效）。
       当前 {{ entryCount }} 项{{ truncated ? `（条目过多，按名称只列出前 ${data?.maxEntries ?? entries.length} 项，进子目录缩小范围）` : '' }}。
     </NText>
@@ -609,3 +609,21 @@ function onChecked(keys: Array<string | number>) {
     </NModal>
   </div>
 </template>
+
+<style scoped>
+.path-toolbar, .file-roots, .mkdir-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.path-toolbar { justify-content: space-between; }
+.file-path { min-width: 0; max-width: 100%; overflow-x: auto; }
+.file-roots :deep(.n-button) { max-width: 100%; height: auto; padding-block: 5px; }
+.file-roots :deep(.n-button__content) { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+@media (max-width: 640px) {
+  .mkdir-row :deep(.n-input) { flex: 1 1 120px; min-width: 0; }
+}
+</style>

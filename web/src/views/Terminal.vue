@@ -116,6 +116,16 @@ function submitCmd() {
   cmd.value = '';
   term?.focus();
 }
+function onCommandKey(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (!event.repeat) submitCmd();
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault();
+    histMove(event.key === 'ArrowUp' ? -1 : 1);
+  }
+}
 function histMove(dir: -1 | 1) {
   if (!history.value.length) return;
   histIdx.value = Math.max(-1, Math.min(history.value.length - 1, histIdx.value + dir));
@@ -223,24 +233,20 @@ onBeforeUnmount(() => {
       <div class="term-cmd">
         <NInput
           v-model:value="cmd"
-          placeholder="粘贴或输入命令，回车提交（↑ ↓ 翻历史）"
+          placeholder="输入命令"
           title="粘贴/输入命令后回车提交到终端，中文与多行内容不会乱码"
           :input-props="{ class: 'mono', 'aria-label': '终端命令输入框' }"
-          @keyup.enter="submitCmd"
-          @keydown.up.prevent="histMove(-1)"
-          @keydown.down.prevent="histMove(1)"
+          @keydown="onCommandKey"
         >
           <template #prefix><NIcon :component="icons.TerminalOutline" :size="14" /></template>
-          <template #suffix>
-            <NSpace :size="4">
-              <NButton size="tiny" quaternary @click="pasteToInput">
-                <template #icon><NIcon :component="icons.CopyOutline" :size="13" /></template>
-                粘贴
-              </NButton>
-              <NButton size="tiny" type="primary" :disabled="!cmd || !connected" @click="submitCmd">执行</NButton>
-            </NSpace>
-          </template>
         </NInput>
+        <div class="term-actions">
+          <NButton size="small" tertiary @click="pasteToInput">
+            <template #icon><NIcon :component="icons.CopyOutline" :size="15" /></template>
+            粘贴
+          </NButton>
+          <NButton size="small" type="primary" :disabled="!cmd || !connected" @click="submitCmd">执行</NButton>
+        </div>
       </div>
     </div>
   </div>
@@ -252,7 +258,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--cp-code-bg);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-card);
 }
 .term-bar {
   display: flex;
@@ -268,9 +274,18 @@ onBeforeUnmount(() => {
   min-height: 280px;
   padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
 }
+.term-actions, .term-cmd { display: flex; gap: 8px; align-items: center; }
+.term-actions { flex-shrink: 0; }
+.term-cmd :deep(.n-input) { flex: 1; min-width: 0; }
 .term-cmd {
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--cp-border);
   background: var(--cp-bg-1);
+}
+@media (max-width: 480px) {
+  .term-cmd { padding: var(--space-2); flex-wrap: wrap; }
+  .term-cmd :deep(.n-input) { flex-basis: 100%; }
+  .term-actions { width: 100%; }
+  .term-actions :deep(.n-button) { flex: 1; }
 }
 </style>

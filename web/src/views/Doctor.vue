@@ -48,10 +48,6 @@ const STATUS_LABEL: Record<string, string> = { pass: '全部通过', warn: '存�
 
 const ico = (name: string, size = 14) => icon(name, size);
 
-// 概览读数条的 hover 明细在触屏上要能点出来，和 1Panel 的 hasFinePointer 判断等价
-const finePointer = typeof window !== 'undefined'
-  && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-
 const total = computed(() => {
   const c = report.value?.counts;
   return c ? c.pass + c.warn + c.fail : 0;
@@ -213,17 +209,17 @@ onMounted(load);
 
     <template v-if="report">
       <NCard size="small" style="margin-bottom: var(--space-4)">
-        <div class="cp-chart-title" style="margin-bottom: var(--space-2)">
+        <div class="cp-chart-title doc-summary">
           检查汇总
           <span class="doc-when">{{ stale ? `上一次成功读取：${checkedAt} UTC（本次读取失败）` : `读取于 ${checkedAt} UTC` }}</span>
         </div>
-        <NGrid cols="1 s:2 m:4" :x-gap="8" :y-gap="8" responsive="screen" item-responsive>
+        <NGrid cols="2 m:4" :x-gap="8" :y-gap="8" responsive="screen" item-responsive>
           <NGridItem v-for="g in gauges" :key="g.key" span="1">
-            <NPopover :trigger="finePointer ? 'hover' : 'click'" :width="320" :delay="150">
+            <NPopover trigger="click" style="width: min(320px, calc(100vw - 32px))">
               <template #trigger>
-                <div class="doc-band">
+                <button type="button" class="doc-band" :aria-label="`查看${g.label}明细，${g.text}${g.unit}`">
                   <StatGauge :percent="g.percent" :text="g.text" :unit="g.unit" :label="g.label" :detail="g.detail" :color="g.color" :size="104" />
-                </div>
+                </button>
               </template>
               <DescriptionsCard
                 v-if="g.key === 'overall'"
@@ -279,16 +275,26 @@ onMounted(load);
 <style scoped>
 .doc-prompt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: var(--space-4); }
 .doc-alert { flex: 1 1 320px; min-width: 0; }
-/* 概览读数 160px 一档（1Panel home/status 的 v-charts height=160px），明细走 hover popover */
+.doc-summary { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
 .doc-band {
-  height: 160px; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--radius); cursor: default;
-  transition: background var(--dur) var(--ease);
+  display: flex;
+  align-items: start;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font: inherit;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
 }
-.doc-band:hover { background: var(--cp-hover); }
+.doc-band :deep(.gauge) { width: 100%; }
+.doc-band:hover, .doc-band:focus-visible { background: var(--cp-hover); }
 .doc-pop { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .doc-pop-item { font-size: var(--fs-sm); color: var(--cp-text); }
 .doc-pop-empty { font-size: var(--fs-sm); color: var(--cp-text-mute); }
 /* 报告时间贴在区块标题右侧：不写就没人知道这份汇算是什么时候的 */
-.doc-when { float: right; font-weight: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
+.doc-when { font-weight: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 </style>

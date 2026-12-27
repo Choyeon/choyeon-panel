@@ -31,7 +31,14 @@ watch(() => Number(logOpts.value?.lines_default), (v) => {
 const following = ref(true);
 const autoScroll = ref(true);
 const box = ref<HTMLElement | null>(null);
-const streamState = ref<'live' | 'retry' | 'closed'>('live');
+const streamState = ref<'connecting' | 'live' | 'retry' | 'closed'>('connecting');
+const streamLabel = computed(() => !following.value ? '已暂停' : {
+  connecting: '正在连接…', live: 'SSE 实时', retry: 'SSE 重连中…', closed: 'SSE 已断开，点刷新重试',
+}[streamState.value]);
+const streamTone = computed(() => {
+  if (!following.value || streamState.value === 'connecting') return 'idle';
+  return streamState.value === 'live' ? 'ok' : streamState.value === 'retry' ? 'warn' : 'err';
+});
 let es: EventSource | null = null;
 
 const text = computed(() => lines.value.join('\n') || '(无日志)');
@@ -47,6 +54,7 @@ async function copyAll() {
 
 function open() {
   close();
+  streamState.value = 'connecting';
   es = new EventSource(logUrl(props.urlPath, linesCount.value ?? undefined));
   // 服务端每次连接都是 `journalctl -n <lines> -f`：先把整段尾部重打一遍再跟随。
   // 浏览器在断线（网络闪断、面板重启）后会自动重连，而旧画面还留着上一段的
@@ -77,6 +85,8 @@ function open() {
   following.value = true;
 }
 function close() {
+  if (countTimer) window.clearTimeout(countTimer);
+  countTimer = 0;
   es?.close();
   es = null;
   following.value = false;
@@ -91,6 +101,7 @@ function refresh() {
 let countTimer = 0;
 function onCountChange() {
   if (countTimer) window.clearTimeout(countTimer);
+  if (!following.value) return;
   countTimer = window.setTimeout(() => {
     countTimer = 0;
     refresh();
@@ -102,10 +113,7 @@ function toggleFollow() {
 }
 
 onMounted(open);
-onBeforeUnmount(() => {
-  if (countTimer) window.clearTimeout(countTimer);
-  close();
-});
+onBeforeUnmount(close);
 </script>
 
 <template>
@@ -140,9 +148,8 @@ onBeforeUnmount(() => {
       </NText>
       <NText depth="3" id="ls-autoscroll-label" style="font-size: var(--fs-xs)">自动滚动</NText>
       <NSwitch v-model:value="autoScroll" size="small" aria-labelledby="ls-autoscroll-label" />
-      <span class="st" style="font-size: var(--fs-xs)" :class="streamState === 'live' ? 'ok' : streamState === 'retry' ? 'warn' : 'err'">
-        <span class="dot" :class="streamState === 'live' ? 'ok' : streamState === 'retry' ? 'warn' : 'err'"></span>
-        {{ streamState === 'live' ? 'SSE 实时' : streamState === 'retry' ? 'SSE 重连中…' : 'SSE 已断开，点刷新重试' }}
+      <span class="st" role="status" :class="streamTone">
+        <span class="dot" :class="streamTone"></span>{{ streamLabel }}
       </span>
     </NSpace>
     <div

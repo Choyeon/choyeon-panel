@@ -87,6 +87,10 @@ const fw = ref<any>(null);
 // 两块读失败后各自留下的原因，空串表示这一块这次读到了。
 const alertsError = ref('');
 const fwError = ref('');
+const fwTone = computed(() => {
+  if (fwError.value || fw.value?.active == null) return 'idle';
+  return fw.value.active ? 'ok' : 'warn';
+});
 const probeList = ref<{ name: string; expect: string }[]>([]);
 const probeDraft = ref({ name: '', expect: '' });
 const agentKeys = ref<any[]>([]);
@@ -617,7 +621,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
         </button>
       </nav>
 
-      <main class="settings-main">
+      <div class="settings-main">
         <header class="settings-pane-head">
           <div>
             <h2>{{ activeSettingsSection.label }}</h2>
@@ -632,14 +636,13 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
           <h2 class="sec-title">两步验证</h2>
           <NButton
             v-if="!twofa?.enabled"
-            round
             size="small"
             type="primary"
             tertiary
             :icon="ico('KeyOutline')"
             @click="openTwofa('enable')"
           >开启</NButton>
-          <NButton v-else round size="small" tertiary type="warning" :icon="ico('ShieldOutline')" @click="openTwofa('disable')">关闭</NButton>
+          <NButton v-else size="small" tertiary type="warning" :icon="ico('ShieldOutline')" @click="openTwofa('disable')">关闭</NButton>
         </div>
         <span class="cp-help">
           登录时需要口令和验证器动态码。开启/关闭需重新验证口令；关闭还需当前动态码。第二因子一换会使其他会话失效，绑定密钥只在流程中显示一次。
@@ -659,7 +662,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
       <section>
         <div class="sec-head">
           <h2 class="sec-title">智能体 API</h2>
-          <NButton round size="small" type="primary" tertiary :icon="ico('KeyOutline')" @click="openAgentKey">创建 API Key</NButton>
+          <NButton size="small" type="primary" tertiary :icon="ico('KeyOutline')" @click="openAgentKey">创建 API Key</NButton>
         </div>
         <span class="cp-help">按权限域创建可过期、可撤销的凭证。完整密钥只显示一次；撤销后立即失效。</span>
         <NAlert v-if="agentKeyError" type="error" :show-icon="false" style="margin-top: var(--space-3)" :title="agentKeyError">API Key 列表读取失败，点上方刷新重试。</NAlert>
@@ -687,8 +690,8 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
         <div class="sec-head">
           <h2 class="sec-title">告警通知</h2>
           <NSpace :size="8">
-            <NButton round size="small" tertiary :icon="ico('PulseOutline')" :loading="checking" :disabled="checking" @click="runChecks">立即巡检</NButton>
-            <NButton round size="small" tertiary :icon="ico('CloudUploadOutline')" :loading="testing" :disabled="testing" @click="testAlert">发送测试通知</NButton>
+            <NButton size="small" tertiary :icon="ico('PulseOutline')" :loading="checking" :disabled="checking" @click="runChecks">立即巡检</NButton>
+            <NButton size="small" tertiary :icon="ico('CloudUploadOutline')" :loading="testing" :disabled="testing" @click="testAlert">发送测试通知</NButton>
           </NSpace>
         </div>
         <span class="cp-help">每 30 分钟检查系统资源、服务、证书和应用探活；达到条件后通过 Telegram、Webhook 或邮件通知。历史会保留每轮结果。</span>
@@ -827,7 +830,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
       <section>
         <div class="sec-head">
           <h2 class="sec-title">防火墙</h2>
-          <span class="st" :class="fw?.active ? 'ok' : 'err'"><span class="dot" :class="fw?.active ? 'ok' : 'err'"></span>{{ fw ? `${fw.tool === 'firewalld' ? 'firewalld' : fw.tool === 'ufw' ? 'ufw' : '未检测到'} ${fw.active ? '已启用' : '未启用'}` : fwError ? '状态没读到' : '检测中…' }}</span>
+          <span class="st" :class="fwTone"><span class="dot" :class="fwTone"></span>{{ fw ? `${fw.tool === 'firewalld' ? 'firewalld' : fw.tool === 'ufw' ? 'ufw' : '未检测到'} ${fw.active ? '已启用' : '未启用'}` : fwError ? '状态没读到' : '检测中…' }}</span>
         </div>
         <span class="cp-help">防火墙规则与启停状态在独立的「防火墙」页面管理；此处仅显示后端检测结果。</span>
         <NSpace vertical :size="12" style="margin-top: var(--space-3)">
@@ -835,7 +838,8 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
           <!-- 摘要读不到时这里不能空着：空着和「还没读到」长得一样，而这一页只给摘要，
                真正的规则表在防火墙页，所以要点明去那一页看得到逐条原因。 -->
           <EmptyBox v-else-if="fwError" text="防火墙状态这一轮没读到，这里只能留空" :hint="fwError" />
-          <EmptyBox v-else-if="fw" text="既没有 ufw 也没有 firewalld；装好任意一个后到「防火墙」页管理规则" />
+          <EmptyBox v-else-if="fw?.tool === 'none'" text="未检测到防火墙工具，请安装 ufw 或 firewalld 后再管理规则" />
+          <EmptyBox v-else-if="fw" text="暂无防火墙摘要，可前往防火墙页查看规则" />
         </NSpace>
       </section>
       </NCard>
@@ -844,12 +848,13 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
         <div class="sec-head">
           <h2 class="sec-title">面板入口</h2>
           <span class="st" :class="peTone"><span class="dot" :class="peTone"></span>{{ peStateText }}</span>
-          <NButton round size="small" tertiary type="primary" :icon="ico('GlobeOutline')" :disabled="!canChangePe" @click="openPe">更换域名</NButton>
+          <NButton size="small" tertiary type="primary" :icon="ico('GlobeOutline')" :disabled="!canChangePe" @click="openPe">更换域名</NButton>
         </div>
         <span class="cp-help">只更新面板入口的域名与证书引用，不改监听和反代目标。变更会先校验配置、热加载并回环复核；新域名须已有证书且已解析到本机。</span>
         <NSpace vertical :size="12" style="margin-top: var(--space-3)">
           <EmptyBox v-if="panelEntryError" text="面板入口这一轮没读到" :hint="panelEntryError" />
           <NAlert v-else-if="panelEntry?.unreadable" type="warning" :bordered="false" size="small">{{ panelEntry.reason }}</NAlert>
+          <EmptyBox v-else-if="panelEntry && !Array.isArray(panelEntry.entries)" text="未获取到入口配置清单，请刷新重试" />
           <EmptyBox v-else-if="panelEntry && !panelEntry.entries.length" text="没有哪份配置反代到面板端口" :hint="panelEntry.reason" />
           <template v-else-if="panelEntry">
             <div v-for="e in panelEntry.entries" :key="e.file" class="pe-row">
@@ -872,7 +877,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
       <section>
         <div class="sec-head">
           <h2 class="sec-title">证书维护</h2>
-          <NButton round size="small" tertiary type="primary" :loading="renewing" :disabled="renewing" :icon="ico('SyncOutline')" @click="renew">立即续期</NButton>
+          <NButton size="small" tertiary type="primary" :loading="renewing" :disabled="renewing" :icon="ico('SyncOutline')" @click="renew">立即续期</NButton>
         </div>
         <span class="cp-help">手动运行 certbot renew 并核对证书是否实际更新；自动续期状态见安全自检。</span>
         <NSpace vertical :size="12" style="margin-top: var(--space-3)">
@@ -883,7 +888,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
       </section>
       </NCard>
         </div>
-      </main>
+      </div>
     </div>
 
     <NDrawer v-model:show="peOpen" :width="peDrawerW">
@@ -1046,7 +1051,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 .agent-key-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .agent-token { margin: var(--space-2) 0; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--cp-bg-soft); color: var(--cp-text-strong); font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; user-select: all; }
 .settings-workspace { display: grid; grid-template-columns: 196px minmax(0, 1fr); align-items: start; gap: var(--space-5); min-width: 0; }
-.settings-nav { position: sticky; top: var(--space-3); display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: var(--space-2); border-right: 1px solid var(--cp-border); }
+.settings-nav { position: sticky; top: var(--space-3); display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: var(--space-2); border: 1px solid var(--cp-border); border-radius: 12px; background: var(--cp-bg-1); box-shadow: var(--shadow-card); }
 .settings-nav-caption { padding: var(--space-2) var(--space-3); color: var(--cp-text-mute); font-size: var(--fs-2xs); font-weight: 600; }
 .settings-nav > button { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--cp-text-dim); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
 .settings-nav > button > span { min-width: 0; overflow-wrap: anywhere; }
@@ -1054,6 +1059,8 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 .settings-nav > button:focus-visible { outline: 2px solid var(--cp-brand); outline-offset: 2px; }
 .settings-nav > button:hover:not([aria-current="page"]) { color: var(--cp-text); background: color-mix(in srgb, var(--cp-text) 5%, transparent); }
 .settings-main { min-width: 0; }
+.settings-main:only-child { grid-column: 1 / -1; }
+.settings-grid > :only-child { grid-column: 1 / -1; }
 .settings-pane-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-4); padding: 0 0 var(--space-3); border-bottom: 1px solid var(--cp-border); }
 .settings-pane-head h2 { margin: 0; color: var(--cp-text-strong); font-size: var(--fs-xl); line-height: 1.25; font-weight: 600; }
 .settings-pane-head p { margin: var(--space-1) 0 0; color: var(--cp-text-mute); font-size: var(--fs-xs); }
@@ -1084,7 +1091,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 .alert-fields-grid :deep(.n-form-item-feedback-wrapper) { min-height: 0; }
 @media (max-width: 1100px) {
   .settings-workspace { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-  .settings-nav { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-right: 0; border-bottom: 1px solid var(--cp-border); padding: 0 0 var(--space-2); }
+  .settings-nav { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: var(--space-1); }
   .settings-nav-caption { display: none; }
   .settings-nav > button { justify-content: center; padding-inline: var(--space-2); font-size: var(--fs-xs); }
 }
@@ -1092,7 +1099,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
   .agent-key-row { align-items: flex-start; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
   .settings-nav { gap: 2px; }
-  .settings-nav > button { min-height: 40px; flex-direction: column; gap: 2px; line-height: 1.1; }
+  .settings-nav > button { min-height: 52px; flex-direction: column; gap: 2px; line-height: 1.1; }
   .settings-pane-head { align-items: flex-start; }
   .settings-pane-head h2 { font-size: var(--fs-lg); }
   .settings-panel :deep(.n-card__content) { padding: var(--space-3); }

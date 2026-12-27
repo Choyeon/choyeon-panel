@@ -4,28 +4,16 @@
    =========================================================== */
 
 :root {
-  /* 焦点环用色（明暗共用）。这组"基准语义色"（--brand/--brand-soft/--ok/--warn/--err）
-     删掉的是五个没人 var() 的声明：主题切换早在另一套 --cp-* 双档上，留着只会让人
-     以为改这里就能换色。 */
-  --brand-strong: #4c8ef1;
-
-  --gradient-brand: linear-gradient(135deg, #005eeb, #4c8ef1);
-  /* 压在品牌色/渐变之上的前景（logo 字、分段控件选中态）：此前三处各写 #fff，
-     换成深色品牌底时要改的就不是三个字面量。 */
+  --brand-strong: var(--cp-brand);
+  --gradient-brand: linear-gradient(135deg, #2059d2, #4c8ef1);
   --cp-on-brand: #ffffff;
 
-  /* 圆角与阴影 */
-  /* --radius 取 6px 而不是 1Panel/element-plus 的 4px：面板里有大量 22~26px 高的
-     tiny 按钮与输入框，4px 圆角在这个尺寸档上几乎是直角，整体会显脏。
-     卡片与大块仍走 --radius-lg（4px），那才是 1Panel 观感的来源。 */
   --radius-sm: 5px;
-  /* --radius-md 是标度上的名字，--radius 是默认值：两者同值，改一处即可（不要各自维护） */
   --radius-md: var(--radius);
-  --radius: 6px;
-  --radius-lg: 4px;
-  --radius-xl: 10px;
+  --radius: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
   --radius-pill: 20px;
-  --shadow-glow: 0 4px 18px rgba(61, 142, 255, 0.45);
   --shadow-pop: 0 20px 60px rgba(0, 0, 0, 0.28);
   /* 日志盒的内发丝线。原先两处各写 `rgba(255,255,255,0.03)`：暗色下是 barely-there
      的高光，亮色下白上叠白等于没有——同一个盒子换主题就少一条边。混 --cp-text 让它
@@ -41,7 +29,7 @@
   --space-6: 32px;
 
   /* 字号标度 */
-  --fs-2xs: 11.5px;
+  --fs-2xs: 12px;
   --fs-xs: 12px;
   --fs-sm: 13px;
   --fs-md: 14px;
@@ -63,25 +51,16 @@
   --dur-page: 0.24s;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* 布局（1Panel：logo 行 49px、页脚 48px）。侧栏的 180/75 只在 Shell.vue 的
-     NSider 属性上出现一次——这里原先另有一份 --sidebar-w/--sidebar-w-mini，
-     全站没有一处 var() 读它，改这里不会影响侧栏宽度，留着只会误导。 */
-  --header-h: 49px;
-  --footer-h: 48px;
-
-  /* 侧栏菜单形态：两级共用同一套"行"语言——常态无底、hover 淡底、选中品牌淡底 +
-     左侧竖条。层级只由字号/字重/缩进/图标尺寸表达，父强子弱。
-     naive 的 Menu 主题只能表达颜色，margin/字号/缩进/竖条都由 Shell.vue 的
-     :deep() 写；横向内边距是唯一还走变量的（--menu-pad-x）。 */
-  --menu-pad-x: 7px;
-  --cp-ring-track: rgba(0, 94, 235, 0.05);
+  --header-h: 60px;
+  --footer-h: 38px;
+  --menu-pad-x: 12px;
 
   /* ---------- 表格高度（唯一机制，见下文 --table-h） ---------- */
   /* 以前每个页面各写一个 calc(100vh - <魔数>px)：8 个互不相同的魔数，断点一变全错。
      现在全站只有一个变量 --table-h，页面只写 :max-height="'var(--table-h)'"。
      --chrome-head 是 PageHeader 块（标题+副标题+下边距）的公共占用，
      --chrome-extra 是各页自己的工具条 / 筛选行 / 卡片内边距（集中在 .tbl-* 里给值）。 */
-  --page-pad: 20px;
+  --page-pad: 24px;
   --chrome-head: 108px;
 
   /* ---------- 视口高度（唯一出处，见 --viewport-h） ---------- */
@@ -103,86 +82,74 @@
    卡片 #242633 —— 卡片比页面**更暗**，这与我们原来"卡片更亮"的层次正好相反，
    但它配合 4px 圆角 + 0 0 4px 暗影才是那套观感；文字阶用它的 main-bg-1/2/4。 */
 html[data-theme='dark'] {
-  --cp-bg: #2e313d;
-  --cp-bg-1: #242633;
-  --cp-bg-2: #242633;
-  --cp-bg-soft: #383b49;
-  --cp-elevated: #242633;
-  --cp-text: #c0c2cf;
-  --cp-text-strong: #e3e6f3;
-  --cp-text-dim: #adb0bc;
-  /* mute 用于表格副行、时间戳等小号正文：#9597a4 在 #242633 上实测 5.2:1，
-     仍高于 WCAG AA 小字 4.5:1（1Panel 原值即此） */
-  --cp-text-mute: #9597a4;
-  --cp-border: #434552;
-  --cp-border-strong: #5b5e6a;
-  --cp-hover: #434552;
-  --cp-line: #434552;
-  --cp-scroll-thumb: #787b88;
-  --cp-scroll-thumb-hover: #9597a4;
-  --cp-code-bg: #1c1e26;
-  --cp-code-text: #d4d4d4;
-  /* 日志检索命中词的高亮底：琥珀色薄纱，字色沿用 --cp-code-text 不动 */
+  --cp-bg: #101722;
+  --cp-bg-1: #182230;
+  --cp-bg-2: #202d3e;
+  --cp-bg-soft: #202d3e;
+  --cp-elevated: #182230;
+  --cp-text: #ced8e7;
+  --cp-text-strong: #f1f5fc;
+  --cp-text-dim: #a6b5cb;
+  --cp-text-mute: #95a7bf;
+  --cp-border: #2b3a4e;
+  --cp-border-strong: #445670;
+  --cp-hover: #233349;
+  --cp-line: #2b3a4e;
+  --cp-scroll-thumb: #4a607d;
+  --cp-scroll-thumb-hover: #7890af;
+  --cp-code-bg: #0d1521;
+  --cp-code-text: #d8e6f8;
   --cp-code-hl: rgba(245, 194, 111, 0.26);
-
-  /* 语义色（暗色：增强亮度保证对比度） */
-  --cp-brand: #3d8eff;
-  --cp-brand-soft: #6eaaff;
-  --cp-brand-accent: #9b7bff;
-  --cp-ok: #6fdba4;
-  --cp-warn: #f5c26f;
-  --cp-err: #f58a92;
-  --cp-node: #8fd460;
-  --cp-python: #8fa8ff;
-  --cp-idle: #8a8a94;
-  --cp-selected: rgba(61, 142, 255, 0.18);
-  --cp-ring-track: rgba(255, 255, 255, 0.06);
-  --cp-menu-bg: #242633;
-  --cp-footer-border: #5b5e6a;
-  --shadow-glow: 0 4px 18px rgba(61, 142, 255, 0.35);
+  --cp-brand: #82b2ff;
+  --cp-brand-soft: #97bfff;
+  --cp-on-brand: #101722;
+  --cp-brand-accent: #af9aff;
+  --cp-ok: #61d4aa;
+  --cp-warn: #f8c573;
+  --cp-err: #ff9299;
+  --cp-node: #99d684;
+  --cp-python: #9bb2ff;
+  --cp-idle: #a6b5cb;
+  --cp-selected: #223b60;
+  --cp-ring-track: #2b3b51;
+  --shadow-card: 0 2px 5px rgb(0 0 0 / 10%);
+  --shadow-glow: 0 3px 10px rgb(39 99 200 / 22%);
   color-scheme: dark;
 }
 
-/* 亮色：1Panel light 是 #f4f4f4 页面 + 纯白卡片 + #f2f2f2 发丝线 + #005eeb 主色。
-   文字阶不照抄它的 #a8abb2 mute（白底仅 2.6:1，达不到 AA），保留我们测过的深色值。 */
 html[data-theme='light'] {
-  --cp-bg: #f4f4f4;
+  --cp-bg: #f4f7fb;
   --cp-bg-1: #ffffff;
-  --cp-bg-2: #ffffff;
-  --cp-bg-soft: #f2f4fa;
+  --cp-bg-2: #f6f8fc;
+  --cp-bg-soft: #f0f4fa;
   --cp-elevated: #ffffff;
-  --cp-text: #1f2329;
-  --cp-text-strong: #1f2329;
-  --cp-text-dim: #646a73;
-  /* 12px 副行文字在白底上必须 >=4.5:1（实测 #6a7488 只有 4.35:1） */
-  --cp-text-mute: #5f6a7d;
-  --cp-border: #f2f2f2;
-  --cp-border-strong: #e4e7ed;
-  --cp-hover: rgba(0, 94, 235, 0.06);
-  --cp-line: #f2f2f2;
-  --cp-scroll-thumb: #dddee0;
-  --cp-scroll-thumb-hover: #c0c2cf;
-  --cp-code-bg: #f3f5fb;
-  --cp-code-text: #242b3a;
+  --cp-text: #394b64;
+  --cp-text-strong: #17243a;
+  --cp-text-dim: #566780;
+  --cp-text-mute: #5d6e85;
+  --cp-border: #e1e7f0;
+  --cp-border-strong: #cbd5e3;
+  --cp-hover: #edf4ff;
+  --cp-line: #e8edf5;
+  --cp-scroll-thumb: #bcc9db;
+  --cp-scroll-thumb-hover: #8195b1;
+  --cp-code-bg: #f5f8fd;
+  --cp-code-text: #273955;
   --cp-code-hl: rgba(255, 214, 89, 0.55);
-  --shadow-glow: 0 4px 18px rgba(0, 94, 235, 0.22);
-  --shadow-pop: 0 20px 60px rgba(15, 23, 42, 0.12);
-
-  /* 语义色（亮色：加深保证白底对比度，不沿用暗色增强值）
-     #005eeb 在白底上 5.1:1，作按钮底 + 白字同样 5.1:1，是 1Panel 的实测值。 */
-  --cp-brand: #005eeb;
-  --cp-brand-soft: #2f76e8;
-  --cp-brand-accent: #6b4fd0;
-  --cp-ok: #1b8f3c;
-  --cp-warn: #7a5006;
-  --cp-err: #c62f3a;
-  --cp-node: #4f7a1f;
+  --cp-brand: #2059d2;
+  --cp-brand-soft: #285bc1;
+  --cp-brand-accent: #7047c6;
+  --cp-ok: #087650;
+  --cp-warn: #905505;
+  --cp-err: #c23243;
+  --cp-node: #447821;
   --cp-python: #3a5fd0;
-  --cp-idle: #5f6a7d;
-  --cp-selected: rgba(0, 94, 235, 0.12);
-  --cp-ring-track: rgba(0, 94, 235, 0.05);
-  --cp-menu-bg: rgba(0, 94, 235, 0.1);
-  --cp-footer-border: #e4e7ed;
+  --cp-idle: #5d6e85;
+  --cp-selected: #e6efff;
+  --cp-ring-track: #e9eff8;
+  --shadow-card: 0 2px 5px rgb(27 51 91 / 4%);
+  --shadow-glow: 0 3px 10px rgb(32 89 210 / 16%);
+  --shadow-pop: 0 16px 48px rgb(25 51 92 / 12%);
   color-scheme: light;
 }
 
@@ -379,7 +346,7 @@ button.cell-name > .n-button__content {
   display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs);
   min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.st .dot { flex-shrink: 0; }
+.st .dot { flex-shrink: 0; margin-right: 0; }
 .st.ok { color: var(--cp-ok); }
 .st.err { color: var(--cp-err); }
 .st.warn { color: var(--cp-warn); }
@@ -419,12 +386,14 @@ button.cell-name > .n-button__content {
    前面的竖条是 1Panel 那种分区标记，让"这是一节"在扫读时一眼成立。 */
 .section-title {
   display: inline-flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 9px;
   min-width: 0;
   /* 1Panel 的 card-with-header：16px / 500，竖条 4×14px 圆角 10px，与文字间隔 9px */
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--cp-text-strong);
 }
 .section-title::before {
@@ -436,29 +405,36 @@ button.cell-name > .n-button__content {
   border-radius: 10px;
   background: var(--cp-brand);
 }
-.section-title > * { flex-shrink: 0; }
+.section-title > .n-icon { flex-shrink: 0; }
 
 /* ---------- 眉标（eyebrow）：区块/卡片之上的小号分类标签，强化层级 ----------
    与 .section-title（带竖条的主标题）配合使用：眉标是"分类"（主机信息 / 应用实例 /
    系统服务 / 实时告警），竖条标题是"本节"。原型 dashboard-redesign.html 的 .page-eyebrow。 */
-.cp-eyebrow {
-  display: block;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--cp-text-mute);
-  margin-bottom: var(--space-1);
-  line-height: 1.4;
-}
 
 /* ---------- 主卡 / 危险卡：品牌色描边 + 极淡顶光，用于"这一屏的关键信息"层级区分 ----------
    只动描边与阴影，不碰 naive 卡片的圆角与内边距。原型 .card.primary / .metric.danger 同口径。
    右侧信息区（系统信息 / 应用 / 服务健康 / 最近告警）挂主卡，与服务健康异常时叠加危险卡。
    选择器写成 `.n-card.x` 两档（0,2,0），压过 naive 给卡片根节点的 `border-color`（0,1,0）。 */
-.n-card.cp-card-primary {
-  border-color: color-mix(in srgb, var(--cp-brand) 16%, transparent);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--cp-brand) 10%, transparent);
+.n-card:not(.n-modal) { box-shadow: var(--shadow-card); }
+.n-card > .n-card__content,
+.n-card > .n-card-header .n-card-header__main,
+.n-drawer .n-drawer-header__main,
+.n-form-item .n-form-item-blank {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.n-card .n-card-header__extra { max-width: 100%; }
+.n-data-table .n-data-table-th { color: var(--cp-text-dim); }
+.n-data-table .n-data-table-td { font-variant-numeric: tabular-nums; }
+.n-alert .n-alert-body, .n-dialog .n-dialog__content, .n-message .n-message__content,
+.n-popconfirm .n-popconfirm__body, .cp-help { overflow-wrap: anywhere; min-width: 0; }
+.n-message-container .n-message { max-width: calc(100vw - 24px); }
+.n-modal-container .n-dialog, .n-popover .n-popconfirm { max-width: calc(100vw - 56px); }
+.n-card.n-modal { border-radius: var(--radius-xl); box-shadow: var(--shadow-pop); }
+.n-input .n-input__input-el:focus-visible, .n-input .n-input__textarea-el:focus-visible { outline: none; }
+.n-button:focus-visible, .n-menu-item-content:focus-visible {
+  outline: 2px solid var(--cp-brand);
+  outline-offset: 2px;
 }
 /* 危险卡必须写在主卡之后：两者同特异度，靠先后决胜，服务健康异常时红描边要盖过品牌描边 */
 .n-card.cp-card-danger {
@@ -471,11 +447,12 @@ button.cell-name > .n-button__content {
 /* 指标读数芯片（监控条的 上行/下行/总发送/总接收）：1Panel 用的是 el-tag light primary ——
    淡蓝底 + 蓝描边 + 标签与数值同色，靠 32px 高度和 4px 圆角成形状。 */
 .cp-chip {
+  max-width: 100%;
   display: inline-flex; align-items: center; gap: var(--space-1);
-  min-height: 26px; padding: 0 9px; border-radius: var(--radius-lg);
+  min-height: 26px; padding: 2px 9px; border-radius: var(--radius);
   background: color-mix(in srgb, var(--cp-brand) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cp-brand) 42%, transparent);
-  font-size: var(--fs-xs); color: var(--cp-brand); white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--cp-brand) 20%, transparent);
+  font-size: var(--fs-xs); color: var(--cp-brand); overflow-wrap: anywhere;
 }
 .cp-chip b { font-weight: 600; color: var(--cp-brand); font-variant-numeric: tabular-nums; }
 /* 段选（流量 / 磁盘 IO 这类二选一视图）：靠背景区分选中项，不用边框，避免和卡片描边打架 */
@@ -509,7 +486,7 @@ button.cell-name > .n-button__content {
    注意：.cp-tbl 声明在表格元素上，比 .cp-scroll 更靠近使用处，两者同时存在时以本类的 calc 为准；
    已接入 useTableHeight 的页面不要再往同一张表上加 .cp-tbl。 */
 .cp-tbl {
-  --table-h: calc(var(--viewport-h) - var(--header-h) - var(--page-pad) * 2 - var(--chrome-head) - var(--chrome-extra, 0px));
+  --table-h: calc(var(--viewport-h) - var(--header-h) - var(--footer-h) - var(--page-pad) * 2 - var(--chrome-head) - var(--chrome-extra, 0px));
 }
 .tbl-apps { --chrome-extra: 0px; }
 .tbl-services { --chrome-extra: 44px; }
@@ -685,18 +662,61 @@ html.cp-vt *::after {
   .n-card > .n-card-header .n-card-header__extra { justify-content: flex-end; }
 }
 
+/* 控件内容与触控区域一起居中；左侧标签在窄屏上单独占一行。 */
+@media (max-width: 900px) {
+  .n-input:not(.n-input--textarea) .n-input__input-el,
+  .n-base-selection.n-base-selection .n-base-selection-label { min-height: 42px; }
+  .n-button:has(> .n-button__icon):not(:has(.n-button__content)) { min-width: 44px; }
+  .n-modal .n-base-close, .n-drawer .n-base-close { min-width: 36px; min-height: 36px; }
+}
+@media (max-width: 640px) {
+  .n-form-item.n-form-item--left-labelled {
+    grid-template-areas: "label" "blank" "feedback";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+  .n-form-item.n-form-item--left-labelled > .n-form-item-label {
+    display: flex;
+    width: auto !important;
+    text-align: left;
+    min-height: 0;
+    padding: 0 0 7px;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+  }
+  .n-form-item .n-form-item-feedback-wrapper:empty { min-height: 12px; }
+  .n-form-item-blank > .n-switch:only-child { margin-inline: 6px; }
+  .n-card.n-card, .n-drawer .n-drawer-content {
+    --n-padding-left: 14px !important;
+    --n-padding-right: 14px !important;
+  }
+  .n-card.n-modal { margin-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom)); }
+  .n-card.n-modal > .n-card-header { flex-wrap: nowrap; gap: 8px; }
+  .n-card.n-modal > .n-card__action, .n-drawer .n-drawer-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  }
+  .n-card.n-modal .n-space, .n-drawer .n-space { min-width: 0; max-width: 100%; }
+  .n-card.n-modal .n-space > div, .n-drawer .n-space > div { min-width: 0; max-width: 100%; }
+  .n-card .n-card-header .n-card-header__main { overflow-wrap: anywhere; }
+  .n-data-table .n-data-table__pagination { flex-wrap: wrap; }
+}
+
 /* ---------- 表格高度机制的断点修正 ---------- */
 /* .cp-scroll 的内边距与 PageHeader 的换行行为都随断点变化，这里跟着调，
    页面侧只需要再补自己的 --chrome-extra（工具条/卡片内边距），不用再算 100vh。 */
 @media (max-width: 900px) {
   :root {
-    --page-pad: 24px;
+    --page-pad: 18px;
+    --header-h: 56px;
+    --footer-h: 0px;
     --chrome-head: 128px;
   }
 }
 @media (max-width: 640px) {
   :root {
-    --page-pad: 16px;
+    --page-pad: 12px;
     /* 操作区换到标题下方，副标题也更常折行 */
     --chrome-head: 172px;
   }
@@ -724,6 +744,7 @@ html.cp-vt *::after {
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -744,8 +765,7 @@ html.cp-vt *::after {
 }
 /* 说明句的"这是一件坏事"档：读取失败/降级说明用它，普通操作指引仍用 .cp-help */
 .cp-help-warn { color: var(--cp-warn); }
-/* .card-interval：1Panel 的卡间距是 7px，不是间距标度上的任何一档 */
-.cp-card-gap { margin-top: 7px; }
+.cp-card-gap { margin-top: var(--space-4); }
 /* 图表卡标题不带竖条（.monitor-toolbar--card .title 实测 16px/500） */
 .cp-chart-title { font-size: 16px; font-weight: 500; color: var(--cp-text-strong); }
 /* 设置页内容列：桌面约 50%（1Panel :md=15 :lg=12），窄屏放回全宽。

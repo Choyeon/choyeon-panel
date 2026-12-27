@@ -155,7 +155,7 @@ function buildOption(animate: boolean) {
     series: props.series.map((s) => {
       const col = resolveColor(s.color);
       return {
-        name: s.name, type: 'line', smooth: s.straight ? false : 0.4, showSymbol: false,
+        name: s.name, type: 'line', smooth: s.straight ? false : 0.4, showSymbol: s.data.length === 1, symbolSize: 6,
         // 点数上千时（24h/7d 档）先做 LTTB 降采样，否则每 3s 重建 option 会明显卡顿
         sampling: 'lttb',
         yAxisIndex: s.axis ?? 0, data: s.data,
@@ -166,7 +166,7 @@ function buildOption(animate: boolean) {
       };
     }),
     tooltip: {
-      trigger: 'axis',
+      trigger: 'axis', confine: true,
       backgroundColor: tipBg,
       borderColor: axisLine,
       textStyle: { color: tipText, fontSize: 12 },
@@ -196,7 +196,7 @@ function buildOption(animate: boolean) {
               showDetail: false,
             },
             // 滚轮缩放：滑块只给"拖"，看长历史时还得能缩到某个窗口
-            { type: 'inside', start: zoom.start, end: zoom.end, zoomOnMouseWheel: false, moveOnMouseWheel: true },
+            { type: 'inside', start: zoom.start, end: zoom.end, zoomOnMouseWheel: false, moveOnMouseWheel: false },
           ],
         }
       : {}),

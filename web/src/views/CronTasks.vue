@@ -494,7 +494,7 @@ const cols: any[] = [
             <NSpace :size="12" align="start" style="width: 100%">
               <NFormItem label="任务名" style="flex: 1 1 220px; min-width: 0">
                 <NSpace vertical :size="2" style="width: 100%">
-                  <NInput v-model:value="form.name" :disabled="!!editing" placeholder="small-dns-kebab" maxlength="39" />
+                  <NInput v-model:value="form.name" :disabled="!!editing" placeholder="如 daily-backup" :input-props="{ 'aria-label': '任务名' }" maxlength="39" />
                   <span class="cp-help">任务名保存后不可修改。</span>
                 </NSpace>
               </NFormItem>

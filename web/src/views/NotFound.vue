@@ -21,6 +21,6 @@ const router = useRouter();
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 60vh;
+  min-height: calc(var(--viewport-h) - var(--header-h) - var(--footer-h) - 2 * var(--page-pad));
 }
 </style>

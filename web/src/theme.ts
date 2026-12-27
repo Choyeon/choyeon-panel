@@ -4,76 +4,26 @@
    =========================================================== */
 import { type GlobalThemeOverrides } from 'naive-ui';
 
-/* naive 的按钮文字 / 标签文字 / 链接直接取这里的语义色，跟 style.css 的 --cp-*
-   一样必须按主题分两套：暗色要够亮（深底 4.5:1），亮色要够深（白底 4.5:1）。
-   1Panel 的两档主色是 #3d8eff（暗）/ #005eeb（亮），实测分别为 4.7:1、5.1:1，
-   所以直接采用它的取值；ok/warn/err 保留我们按 AA 重取过的档位（它的
-   #a8abb2 一类副文字在白底只有 2.6:1，不能照抄）。 */
+// 需要由组件库计算透明度、按压和悬停色，传入具体颜色而非 var()。
 const darkSemantic = {
-  brand: '#3d8eff', brandHover: '#6eaaff', brandPressed: '#2f76e8',
-  ok: '#6fdba4', warn: '#f5c26f', err: '#f58a92', info: '#6eaaff',
+  brand: '#82b2ff', brandHover: '#a3c8ff', brandPressed: '#6ca3ff',
+  ok: '#61d4aa', warn: '#f8c573', err: '#ff9299', info: '#82b2ff',
 };
 const lightSemantic = {
-  brand: '#005eeb', brandHover: '#196eed', brandPressed: '#0047b8',
-  ok: '#1b8f3c', warn: '#7a5006', err: '#c62f3a', info: '#005eeb',
+  brand: '#2059d2', brandHover: '#194fc6', brandPressed: '#143fa4',
+  ok: '#087650', warn: '#905505', err: '#c23243', info: '#2059d2',
 };
 
-function commonFor(p: typeof darkSemantic, t: typeof darkText): GlobalThemeOverrides['common'] {
-  return {
-    primaryColor: p.brand,
-    primaryColorHover: p.brandHover,
-    primaryColorPressed: p.brandPressed,
-    primaryColorSuppl: p.brand,
-    infoColor: p.info,
-    successColor: p.ok,
-    warningColor: p.warn,
-    errorColor: p.err,
-    textColor1: t.text1,
-    textColor2: t.text2,
-    textColor3: t.text3,
-    placeholderColor: t.placeholder,
-    placeholderColorDisabled: t.placeholderDisabled,
-    borderRadius: '5px',
-    borderRadiusSmall: '4px',
-    fontFamily: `'Inter','PingFang SC','HarmonyOS Sans SC','Microsoft YaHei',system-ui,sans-serif`,
-  };
-}
-
-const darkText = {
-  text1: '#e3e6f3', text2: '#c0c2cf', text3: '#adb0bc',
-  placeholder: '#9597a4', placeholderDisabled: '#5f6270',
-};
-const lightText = {
-  text1: '#1f2329', text2: '#4a5262', text3: '#5f6a7d',
-  placeholder: '#5f6a7d', placeholderDisabled: '#8a92a4',
-};
-
-/* 1Panel 的层次是"卡片比页面更暗"（dark: 页面 #2e313d / 卡片 #242633），
-   与我们原来的相反；照抄这一条，配合 4px 圆角 + 0 0 4px 暗影才是那套观感。 */
 const surfaces = {
   dark: {
-    bg: '#2e313d',
-    bg1: '#242633',
-    elevated: '#242633',
-    cardBorder: '#434552',
-    border: '#434552',
-    tableBorder: '#434552',
-    thColor: '#2e313d',
-    inputColor: '#2e313d',
-    menuBg: '#242633',
-    shadowCard: '0 0 4px rgba(36,38,51,0.72)',
+    bg: '#101722', card: '#182230', soft: '#202d3e', hover: '#233349',
+    border: '#2b3a4e', control: '#445670', text1: '#f1f5fc', text2: '#ced8e7',
+    text3: '#a6b5cb', placeholder: '#95a7bf', disabled: '#788ba7',
   },
   light: {
-    bg: '#f4f4f4',
-    bg1: '#ffffff',
-    elevated: '#ffffff',
-    cardBorder: '#f2f2f2',
-    border: '#f2f2f2',
-    tableBorder: '#f2f2f2',
-    thColor: '#fafafa',
-    inputColor: '#ffffff',
-    menuBg: 'rgba(0,94,235,0.1)',
-    shadowCard: '0 0 4px rgba(0,94,235,0.1)',
+    bg: '#f4f7fb', card: '#ffffff', soft: '#f6f8fc', hover: '#edf4ff',
+    border: '#e1e7f0', control: '#cbd5e3', text1: '#17243a', text2: '#394b64',
+    text3: '#566780', placeholder: '#64748b', disabled: '#8592a6',
   },
 };
 
@@ -89,8 +39,8 @@ const surfaces = {
    文字色仍走 naive 的变量（--n-item-text-color 等），naive 运行时注入的 style 排在
    构建 CSS 之后，同权重时它赢，颜色就别在 CSS 里跟它抢。 */
 const menuFor = (p: typeof darkSemantic): GlobalThemeOverrides['Menu'] => ({
-  itemHeight: '40px',
-  borderRadius: '4px',
+  itemHeight: '42px',
+  borderRadius: '8px',
   color: 'rgba(0,0,0,0)',
   itemColorHover: 'transparent',
   itemColorActive: 'transparent',
@@ -105,39 +55,42 @@ const menuFor = (p: typeof darkSemantic): GlobalThemeOverrides['Menu'] => ({
   arrowColorActive: p.brand,
 });
 
-export const darkOverrides: GlobalThemeOverrides = {
-  common: commonFor(darkSemantic, darkText),
-  Card: { borderRadius: '4px', borderColor: surfaces.dark.cardBorder, color: surfaces.dark.elevated, boxShadow: surfaces.dark.shadowCard },
-  DataTable: { thColor: surfaces.dark.thColor, thFontWeight: '600', borderColor: surfaces.dark.tableBorder, tdPaddingSmall: '8px 12px', thPaddingSmall: '10px 12px' },
-  Tag: { borderRadius: '4px' },
-  Button: { fontWeight: '500' },
-  Input: { color: surfaces.dark.inputColor, borderRadius: '5px' },
-  Layout: {
-    color: surfaces.dark.bg,
-    siderColor: surfaces.dark.menuBg,
-    siderBorderColor: surfaces.dark.border,
-    headerColor: surfaces.dark.bg1,
-    headerBorderColor: surfaces.dark.border,
-  },
-  Menu: menuFor(darkSemantic),
-};
+function panelTheme(p: typeof darkSemantic, s: typeof surfaces.light): GlobalThemeOverrides {
+  return {
+    common: {
+      primaryColor: p.brand, primaryColorHover: p.brandHover,
+      primaryColorPressed: p.brandPressed, primaryColorSuppl: p.brand,
+      infoColor: p.info, successColor: p.ok, warningColor: p.warn, errorColor: p.err,
+      textColor1: s.text1, textColor2: s.text2, textColor3: s.text3,
+      placeholderColor: s.placeholder, placeholderColorDisabled: s.disabled,
+      bodyColor: s.bg, cardColor: s.card, modalColor: s.card, popoverColor: s.card,
+      inputColor: s.card, borderColor: s.control, dividerColor: s.border,
+      tableColor: s.card, tableHeaderColor: s.soft, tableColorHover: s.hover,
+      borderRadius: '7px', borderRadiusSmall: '5px',
+      fontFamily: "'Inter','PingFang SC','HarmonyOS Sans SC','Microsoft YaHei',system-ui,sans-serif",
+    },
+    Card: {
+      borderRadius: '12px', borderColor: s.border, color: s.card,
+      titleFontWeight: '600', paddingSmall: '16px 18px',
+    },
+    DataTable: {
+      thColor: s.soft, thFontWeight: '600', thTextColor: s.text2, tdColor: s.card,
+      tdColorHover: s.hover, borderColor: s.border, borderRadius: '8px',
+      tdPaddingSmall: '10px 12px', thPaddingSmall: '11px 12px',
+    },
+    Tag: { borderRadius: '5px' },
+    Button: { fontWeight: '500', heightSmall: '32px', borderRadiusSmall: '7px' },
+    Input: { color: s.card, borderRadius: '7px', heightSmall: '32px' },
+    Layout: {
+      color: s.bg, siderColor: s.card, siderBorderColor: s.border,
+      headerColor: s.card, headerBorderColor: s.border,
+    },
+    Menu: menuFor(p),
+  };
+}
 
-export const lightOverrides: GlobalThemeOverrides = {
-  common: { ...commonFor(lightSemantic, lightText), bodyColor: surfaces.light.bg },
-  Card: { borderRadius: '4px', borderColor: surfaces.light.cardBorder, color: surfaces.light.elevated, boxShadow: surfaces.light.shadowCard },
-  DataTable: { thColor: surfaces.light.thColor, thFontWeight: '600', borderColor: surfaces.light.tableBorder, tdPaddingSmall: '8px 12px', thPaddingSmall: '10px 12px' },
-  Tag: { borderRadius: '4px' },
-  Button: { fontWeight: '500' },
-  Input: { color: surfaces.light.inputColor, borderRadius: '5px' },
-  Layout: {
-    color: surfaces.light.bg,
-    siderColor: surfaces.light.menuBg,
-    siderBorderColor: surfaces.light.border,
-    headerColor: surfaces.light.bg1,
-    headerBorderColor: surfaces.light.border,
-  },
-  Menu: menuFor(lightSemantic),
-};
+export const darkOverrides = panelTheme(darkSemantic, surfaces.dark);
+export const lightOverrides = panelTheme(lightSemantic, surfaces.light);
 
 /** 运行时读取当前主题的 CSS 变量（供 canvas / xterm 等 JS 侧配色使用） */
 export function cssVar(name: string, fallback = ''): string {

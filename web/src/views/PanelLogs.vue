@@ -22,7 +22,7 @@ const unitOptions = [
 
 <template>
   <div>
-    <PageHeader title="面板日志" sub="journalctl 实时流（SSE）：排查面板与服务问题第一现场">
+    <PageHeader title="面板日志" sub="实时查看面板与系统服务的 journalctl 日志。">
       <template #actions>
         <NSpace align="center" :size="8">
           <NIcon :component="icons.CubeOutline" :size="15" color="var(--cp-text-mute)" />

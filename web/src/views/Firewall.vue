@@ -512,12 +512,20 @@ const rangeHint = computed(() => {
   border-radius: var(--radius-sm);
   background: var(--cp-bg-2);
 }
-.rule-main { min-width: 0; }
+.rule-main { min-width: 0; overflow-wrap: anywhere; }
 .rule-to { font-size: var(--fs-sm); font-weight: 550; }
 .rule-side { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 @media (max-width: 900px) {
   /* .cp-op 把横向内边距清成 0，两字的删除按钮实测 28x44，拇指点不准。
      行右侧有整行余量，补宽不会像工具条那样把按钮顶出视口。 */
   .rule-side .cp-op { padding-inline: 12px; }
+}
+@media (max-width: 540px) {
+  .field { flex-direction: column; align-items: stretch; gap: 6px; }
+  .field .lab { width: auto; flex: auto; font-size: var(--fs-sm); font-weight: 550; }
+  .field .lab:empty { display: none; }
+  .field > :deep(.n-input) { width: 100% !important; }
+  .rule-card { flex-wrap: wrap; }
+  .rule-side { margin-left: auto; }
 }
 </style>

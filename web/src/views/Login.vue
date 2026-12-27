@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NInput, NSpace, NIcon, NAlert, useMessage } from 'naive-ui';
 import { NButton } from '../ui';
@@ -33,6 +33,15 @@ const codeInput = ref<any>(null);
 const digits = ref(0);
 const period = ref(0);
 
+// 切换账号或更改密码后，重新由服务端判断是否需要第二步。
+watch([username, password], () => {
+  if (!codeVisible.value) return;
+  codeVisible.value = false;
+  code.value = '';
+  digits.value = period.value = 0;
+  err.value = '';
+});
+
 // 用户名由本机记忆提供：/auth/status 不再回显账号名，避免未登录就泄露管理员用户名
 const LAST_USER = 'cp_last_user';
 
@@ -59,11 +68,10 @@ async function readStatus() {
 
 onMounted(readStatus);
 
-const FEATS = [
-  'Node / Python 项目一键部署与回滚日志',
-  'nginx 反代 + Let’s Encrypt 全自动',
-  'PostgreSQL / Redis 管理与定时备份',
-  '实时监控 · 网页终端 · 多用户权限',
+const features = [
+  { icon: 'ApplicationsOutline', text: '部署应用，查看日志与版本记录' },
+  { icon: 'PulseOutline', text: '监控资源占用，跟进异常告警' },
+  { icon: 'LayersOutline', text: '管理数据库与定时备份' },
 ];
 
 function validate(): string {
@@ -124,29 +132,27 @@ async function submit() {
 </script>
 
 <template>
-  <div class="wrap">
-    <div class="bg-glow g1" aria-hidden="true"></div>
-    <div class="bg-glow g2" aria-hidden="true"></div>
-
-    <div class="left cp-rise" style="--i: 0">
+  <main class="wrap">
+    <div class="left cp-rise">
       <div class="brand">
-        <LogoMark :size="34" />
+        <LogoMark :size="36" />
         <span>choyeon <b>panel</b></span>
       </div>
-      <h1>服务器，<br />尽在掌握。</h1>
-      <p class="tagline">应用部署 · systemd 服务 · 数据库 · 备份 · 监控告警 —— 一台机器，一个面板。</p>
+      <h1>服务器管理面板</h1>
       <ul class="feats">
-        <li v-for="(f, i) in FEATS" :key="f" class="cp-rise" :style="`--i:${i + 2}`">
-          <NIcon :component="icons.CheckmarkCircleOutline" :size="16" :color="'var(--cp-ok)'" />
-          <span>{{ f }}</span>
+        <li v-for="f in features" :key="f.icon">
+          <NIcon :component="icons[f.icon]" :size="19" aria-hidden="true" />
+          <span>{{ f.text }}</span>
         </li>
       </ul>
     </div>
 
     <div class="right cp-rise" style="--i: 1">
       <div class="card">
-        <h2>{{ needsSetup ? '初始化面板' : '欢迎回来' }}</h2>
-        <p class="sub">{{ needsSetup ? '创建管理员账号开始使用' : '登录以管理 choyeon 服务器' }}</p>
+        <h2>{{ checking || statusFailed ? '连接面板' : needsSetup ? '初始化面板' : codeVisible ? '两步验证' : '欢迎回来' }}</h2>
+        <p v-if="!checking && !statusFailed" class="sub">
+          {{ needsSetup ? '创建首个管理员账号' : codeVisible ? '请输入验证器中的动态口令' : '登录 choyeon panel 管理服务器' }}
+        </p>
 
         <div v-if="err" id="cp-login-error" ref="errAlert" tabindex="-1" class="err-alert">
           <NAlert type="error" :bordered="false" size="small" role="alert" aria-live="assertive">{{ err }}</NAlert>
@@ -175,8 +181,8 @@ async function submit() {
                   id: 'cp-username',
                   name: 'username',
                   autocomplete: 'username',
-                  'aria-describedby': 'cp-login-error',
-                  'aria-invalid': err ? 'true' : undefined,
+                  'aria-describedby': err && !codeVisible ? 'cp-login-error' : undefined,
+                  'aria-invalid': err && !codeVisible ? 'true' : undefined,
                 }"
               />
             </div>
@@ -187,14 +193,14 @@ async function submit() {
                 type="password"
                 size="large"
                 show-password-on="click"
-                :placeholder="PASSWORD_HINT"
+                :placeholder="needsSetup ? PASSWORD_HINT : '请输入密码'"
                 :maxlength="PASSWORD_MAX_LENGTH"
                 :input-props="{
                   id: 'cp-password',
                   name: 'password',
                   autocomplete: needsSetup ? 'new-password' : 'current-password',
-                  'aria-describedby': 'cp-login-error',
-                  'aria-invalid': err ? 'true' : undefined,
+                  'aria-describedby': err && !codeVisible ? 'cp-login-error' : undefined,
+                  'aria-invalid': err && !codeVisible ? 'true' : undefined,
                 }"
               />
             </div>
@@ -211,11 +217,13 @@ async function submit() {
                 :input-props="{
                   id: 'cp-code',
                   name: 'otp-code',
+                  'aria-describedby': err ? 'cp-login-error' : undefined,
+                  'aria-invalid': err && codeVisible ? 'true' : undefined,
                   autocomplete: 'one-time-code',
                   inputmode: 'numeric',
                 }"
               />
-              <p class="hint">这个账号开启了两步验证：口令已经对了，再填验证器 App 里当前那一枚。</p>
+              <p class="hint">请使用当前有效的动态口令。更改用户名或密码后需要重新验证。</p>
             </div>
             <div v-if="needsSetup" class="field">
               <label for="cp-password2">确认密码</label>
@@ -230,8 +238,8 @@ async function submit() {
                   id: 'cp-password2',
                   name: 'password2',
                   autocomplete: 'new-password',
-                  'aria-describedby': 'cp-login-error',
-                  'aria-invalid': err ? 'true' : undefined,
+                  'aria-describedby': err && !codeVisible ? 'cp-login-error' : undefined,
+                  'aria-invalid': err && !codeVisible ? 'true' : undefined,
                 }"
               />
             </div>
@@ -244,14 +252,14 @@ async function submit() {
               :loading="loading"
               :disabled="loading"
             >
-              {{ needsSetup ? '创建并进入' : '登 录' }}
+              {{ needsSetup ? '创建并进入' : codeVisible ? '验证并登录' : '登录' }}
               <template #icon><NIcon :component="icons.ArrowForwardOutline" /></template>
             </NButton>
           </NSpace>
         </form>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -260,85 +268,41 @@ async function submit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6vw;
-  background: var(--cp-bg);
-  position: relative;
-  overflow: hidden;
-  padding: var(--space-5);
-  box-sizing: border-box;
+  gap: clamp(80px, 10vw, 160px);
+  padding: 40px 24px;
+  background: radial-gradient(ellipse at 8% 12%, var(--cp-selected), transparent 55%), var(--cp-bg);
 }
-.bg-glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(120px);
-  opacity: 0.22;
-  pointer-events: none;
-  /* 两团光斑慢慢游动：登录页是面板的第一眼，纯静的渐变底看着像没加载完。
-     只动 transform（blur 结果在合成层里缓存，不重算滤镜），22s 一轮慢到
-     不被察觉成"动画"，只留下"这页是活的"。系统开了减少动效时由全局规则停掉。 */
-  animation: cp-glow-drift 22s var(--ease) infinite;
-}
-@keyframes cp-glow-drift {
-  0%,
-  100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(4%, -5%, 0) scale(1.08); }
-}
-.g1 { width: 520px; height: 520px; background: var(--cp-brand); top: -140px; left: -120px; }
-/* 反向相位：两团同起同落会像整屏在呼吸，错开半轮才是"各自漂" */
-.g2 { width: 460px; height: 460px; background: var(--cp-brand-accent); bottom: -160px; right: -100px; animation-delay: -11s; }
-.left { max-width: 460px; min-width: 0; }
-.right { width: 360px; max-width: 100%; }
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-6);
-  color: var(--cp-text);
-  font-size: var(--fs-lg);
-}
-.brand b { color: var(--cp-brand-soft); }
-h1 {
-  font-size: var(--fs-3xl);
-  line-height: 1.3;
-  margin: 0 0 var(--space-4);
-  color: var(--cp-text-strong);
-  letter-spacing: -0.01em;
-}
-.tagline { color: var(--cp-text-dim); font-size: var(--fs-md); margin: 0 0 var(--space-5); }
-.feats {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  color: var(--cp-text-dim);
-  font-size: var(--fs-sm);
-}
-.feats li { display: flex; align-items: center; gap: var(--space-2); }
+.left { min-width: 0; }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--cp-text-strong); font-size: 22px; letter-spacing: -0.03em; font-weight: 650; }
+.brand b { color: var(--cp-brand); }
+h1 { margin: 32px 0 24px; color: var(--cp-text-strong); font-size: 36px; line-height: 1.35; letter-spacing: -0.02em; }
+.feats { display: grid; gap: 18px; list-style: none; margin: 0; padding: 0; }
+.feats li { display: flex; align-items: center; gap: 12px; color: var(--cp-text-dim); font-size: 15px; }
+.feats i { color: var(--cp-brand); }
+.right { width: 400px; max-width: 100%; }
 .card {
   background: var(--cp-elevated);
   border: 1px solid var(--cp-border);
-  border-radius: var(--radius-xl);
-  padding: var(--space-6) var(--space-5);
+  border-radius: 18px;
+  padding: 36px 32px;
   box-shadow: var(--shadow-pop);
 }
-html[data-theme='dark'] .card { background: color-mix(in srgb, var(--cp-elevated) 86%, transparent); backdrop-filter: blur(8px); }
-.card h2 { margin: 0 0 var(--space-1); font-size: var(--fs-xl); color: var(--cp-text-strong); }
-.err-alert { margin-bottom: var(--space-3); outline: none; }
-.status-pending { padding: var(--space-5) 0; text-align: center; color: var(--cp-text-mute); font-size: var(--fs-sm); }
-.sub { margin: 0 0 var(--space-5); color: var(--cp-text-mute); font-size: var(--fs-sm); }
-.field label { display: block; font-size: var(--fs-xs); color: var(--cp-text-dim); margin-bottom: var(--space-2); }
-.hint { margin: var(--space-2) 0 0; font-size: var(--fs-xs); color: var(--cp-text-mute); line-height: 1.6; }
+.card h2 { margin: 0 0 6px; color: var(--cp-text-strong); font-size: 24px; line-height: 1.4; }
+.err-alert { margin: 12px 0; }
+.status-pending { padding: 24px 0; text-align: center; color: var(--cp-text-mute); }
+.sub { margin: 0 0 24px; color: var(--cp-text-dim); font-size: var(--fs-sm); }
+.field label { display: block; font-size: var(--fs-sm); font-weight: 550; color: var(--cp-text-strong); margin-bottom: 8px; }
+.field :deep(.n-input) { --n-height: 44px !important; font-size: 15px; }
+.card :deep(.n-button) { min-height: 44px; margin-top: 6px; }
+.hint { margin: var(--space-2) 0 0; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 @media (max-width: 900px) {
-  .wrap { gap: 0; }
-  .left { display: none; }
-  .right { width: 100%; max-width: 420px; }
+  .wrap { flex-direction: column; gap: 24px; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  h1, .feats { display: none; }
+  .field :deep(.n-input) { font-size: 16px; }
 }
-@media (max-width: 640px) {
-  .wrap { padding: var(--space-4); }
-  .card { padding: var(--space-5); }
-  .card h2 { font-size: var(--fs-lg); }
-  .sub { margin-bottom: var(--space-4); }
+@media (max-width: 480px) {
+  .card { padding: 26px 20px; }
+  .card h2 { font-size: 21px; }
+  .sub { margin-bottom: 18px; }
 }
 </style>

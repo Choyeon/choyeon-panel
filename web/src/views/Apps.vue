@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, h, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import {
   NSpace, NDataTable, NModal, NForm, NFormItem, NInput, NInputNumber, NSelect,
   NRadioGroup, NRadioButton, NIcon, NAlert, NTag, NCollapse, NCollapseItem,
@@ -15,6 +15,7 @@ import { useVisiblePoll } from '../composables/useVisiblePoll';
 // 不失效它，那个下拉会在最长一分钟内选不到刚建的应用、或者把已删的应用列着让人去建备份任务。
 import { invalidateCache } from '../composables/useCachedFetch';
 import PageHeader from '../components/PageHeader.vue';
+import { filterProjects } from '../appSearch';
 import EmptyBox from '../components/EmptyBox.vue';
 import CpToolbarCard from '../components/CpToolbarCard.vue';
 import CpRowActions from '../components/CpRowActions.vue';
@@ -22,6 +23,7 @@ import CpStatusTag from '../components/CpStatusTag.vue';
 import ConfirmActionDialog from '../components/ConfirmActionDialog.vue';
 
 const router = useRouter();
+const route = useRoute();
 const msg = useMessage();
 const rows = ref<any[]>([]);
 const kw = ref('');
@@ -84,14 +86,7 @@ const childMap = computed(() => {
   return m;
 });
 const topLevel = computed(() => rows.value.filter((r) => !r.parent_id));
-const filtered = computed(() => {
-  if (!kw.value) return topLevel.value;
-  const k = kw.value.toLowerCase();
-  return topLevel.value.filter((r) => {
-    const kids = childMap.value.get(r.id) || [];
-    return [` ${r.name} ${r.domain || ''} ${kids.map((x) => x.name).join(' ')} ${(r.domains || []).join(' ')} ${r.port || ''} ${r.type}`.toLowerCase().includes(k)];
-  });
-});
+const filtered = computed(() => filterProjects(topLevel.value, childMap.value, kw.value));
 
 const ico = (name: string, size = 14) => icon(name, size);
 
@@ -465,6 +460,12 @@ async function create() {
 }
 
 onMounted(() => {
+  if (route.query.create === '1' && isAdmin.value) {
+    showCreate.value = true;
+    const query = { ...route.query };
+    delete query.create;
+    void router.replace({ query });
+  }
   loadTemplates();
   load();
 });
@@ -481,18 +482,18 @@ onMounted(() => {
 
     <CpToolbarCard>
       <template #left>
-        <NButton v-if="isAdmin" size="small" type="primary" round :icon="ico('AddOutline')" @click="showCreate = true">新建应用</NButton>
+        <NButton v-if="isAdmin" size="small" type="primary" :icon="ico('AddOutline')" @click="showCreate = true">新建应用</NButton>
       </template>
       <template #right>
-        <NInput :value="kw" @update:value="(v: string) => (kw = v)" placeholder="搜索名称/域名/端口" size="small" clearable style="width: 200px; max-width: 100%">
+        <NInput :value="kw" @update:value="(v: string) => (kw = v)" placeholder="搜索名称/域名/端口" :input-props="{ 'aria-label': '搜索名称、域名或端口' }" size="small" clearable style="width: 200px; max-width: 100%">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
-        <NButton size="small" tertiary round :loading="loading" :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
+        <NButton size="small" tertiary :loading="loading" :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
       </template>
 
       <NDataTable :columns="visColumns" :data="filtered" :bordered="false" size="small" :row-key="(r: any) => r.id" :loading="loading" :scroll-x="'auto'" class="cp-tbl tbl-apps" :max-height="'var(--table-h)'">
         <template #empty>
-          <EmptyBox :text="rows.length ? '没有匹配的应用' : (loadFailed ? '应用列表读取失败，点上方「刷新」重试' : '还没有应用 —— 点击「新建应用」接入你的第一个 Node / Python 项目')" />
+          <EmptyBox :text="rows.length ? '没有匹配的应用' : (loadFailed ? '应用列表读取失败，点上方「刷新」重试' : isAdmin ? '暂无应用，点击「新建应用」接入项目' : '暂无应用')" />
         </template>
       </NDataTable>
     </CpToolbarCard>
@@ -513,7 +514,7 @@ onMounted(() => {
           </NRadioGroup>
         </NFormItem>
         <NForm label-placement="left" label-width="96">
-          <NSpace vertical :size="12">
+          <div class="create-fields">
             <NFormItem label="名称" required>
               <NInput v-model:value="form.name" :placeholder="mode === 'single' ? '小写字母/数字/连字符，如 my-site' : '项目名，自动生成 <名称>-backend / <名称>-frontend'" :input-props="{ 'aria-label': '应用名称' }" />
             </NFormItem>
@@ -522,7 +523,7 @@ onMounted(() => {
                 v-model:value="form.template"
                 :options="templateOptions"
                 size="small"
-                placeholder="选一个预设，自动填入运行时/命令/端口（可再手动改）"
+                placeholder="选择模板，自动填入命令和端口"
                 aria-label="一键模板"
                 @update:value="pickTemplate"
               />
@@ -534,7 +535,7 @@ onMounted(() => {
               </NRadioGroup>
             </NFormItem>
             <NFormItem label="Git 仓库">
-              <NInput v-model:value="form.repo_url" placeholder="https://… 可留空：纳管服务器上已有目录" :input-props="{ 'aria-label': 'Git 仓库地址' }" />
+              <NInput v-model:value="form.repo_url" placeholder="https://… 或留空使用本机目录" :input-props="{ 'aria-label': 'Git 仓库地址' }" />
             </NFormItem>
             <NFormItem label="分支">
               <NInput v-model:value="form.branch" placeholder="main" :input-props="{ 'aria-label': '分支' }" />
@@ -616,7 +617,7 @@ onMounted(() => {
               </NCollapseItem>
             </NCollapse>
             <NFormItem v-if="mode === 'single'" label="已有 unit">
-              <NInput v-model:value="form.unit_override" placeholder="纳管用：如 rosetta-backend.service，填了则不覆写 unit" :input-props="{ 'aria-label': '已有 systemd unit' }" />
+              <NInput v-model:value="form.unit_override" placeholder="已有服务名，如 api.service" :input-props="{ 'aria-label': '已有 systemd unit' }" />
             </NFormItem>
             <NCollapse v-if="mode === 'single'">
               <NCollapseItem title="高级：自定义 systemd unit 模板" name="tpl">
@@ -633,7 +634,7 @@ onMounted(() => {
               </NCollapseItem>
             </NCollapse>
             <NButton type="primary" block :loading="creating" :disabled="creating" @click="create">创建应用</NButton>
-          </NSpace>
+          </div>
         </NForm>
       </NSpace>
     </NModal>
@@ -641,8 +642,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.create-fields { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
 /* 顶部提示与下方内容卡之间是 1Panel 的 common-prompt 间距 */
-.apps-prompt { margin-bottom: var(--space-5); }
+.apps-prompt { margin-bottom: var(--space-4); }
 /* 说明 alert 和工具行都排在表格之外，把它们占掉的像素补进 --table-h 的扣减项（1Panel 的 heightDiff 语义）；
    带 .cp-tbl 前缀是为了盖过 style.css 里 .tbl-apps 的 0px，不改共享文件。 */
 .cp-tbl.tbl-apps { --chrome-extra: 140px; }

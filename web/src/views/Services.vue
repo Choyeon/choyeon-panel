@@ -1985,14 +1985,14 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </template>
     </PageTabBar>
 
-    <CpToolbarCard v-if="tab === 'services'" title="系统服务" style="margin-top: 10px">
+    <CpToolbarCard v-if="tab === 'services'" title="系统服务" style="margin-top: var(--space-4)">
       <template #right>
         <div class="svc-toolbar">
           <NSelect
             v-model:value="statusSel" :options="statusOptions" multiple :max-tag-count="4"
-            size="small" placeholder="状态筛选" class="svc-filter" clearable
+            size="small" placeholder="状态筛选" aria-label="按运行状态筛选服务" class="svc-filter" clearable
           />
-          <NInput :value="filter" @update:value="(v: string) => (filter = v)" placeholder="搜索 unit / 描述…" size="small" clearable class="svc-search">
+          <NInput :value="filter" @update:value="(v: string) => (filter = v)" placeholder="搜索 unit / 描述…" :input-props="{ 'aria-label': '搜索服务名称或描述' }" size="small" clearable class="svc-search">
             <template #prefix><NIcon :component="icons.SearchOutline" /></template>
           </NInput>
         </div>
@@ -2013,7 +2013,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </NDataTable>
     </CpToolbarCard>
 
-    <CpToolbarCard v-else-if="tab === 'patches'" title="系统补丁" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'patches'" title="系统补丁" style="margin-top: var(--space-4)">
       <template #right>
         <div class="pt-toolbar">
           <NText v-if="patches" depth="3" class="pt-time">
@@ -2093,7 +2093,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </NDataTable>
     </CpToolbarCard>
 
-    <CpToolbarCard v-else-if="tab === 'ports'" title="端口暴露面" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'ports'" title="端口暴露面" style="margin-top: var(--space-4)">
       <template #right>
         <div class="px-toolbar">
           <NButton
@@ -2158,7 +2158,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </NDataTable>
     </CpToolbarCard>
 
-    <CpToolbarCard v-else-if="tab === 'login'" title="登录安全" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'login'" title="登录安全" style="margin-top: var(--space-4)">
       <template #right>
         <div class="ls-toolbar">
           <NText v-if="loginData" depth="3" class="ls-time">
@@ -2316,7 +2316,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
     </CpToolbarCard>
 
-    <CpToolbarCard v-else-if="tab === 'storage'" title="存储占用" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'storage'" title="存储占用" style="margin-top: var(--space-4)">
       <template #right>
         <div class="st-toolbar">
           <NText v-if="storageData" depth="3" class="st-time">
@@ -2419,7 +2419,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         :scroll-x="'auto'" :pagination="pager(bigFiles.length, storagePaging)" :row-key="(r: any) => r.path" class="cp-tbl tbl-bigfiles"
       />
     </CpToolbarCard>
-    <CpToolbarCard v-else-if="tab === 'memory'" title="内存压力" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'memory'" title="内存压力" style="margin-top: var(--space-4)">
       <template #right>
         <div class="mm-toolbar">
           <NText v-if="memData" depth="3" class="mm-time">
@@ -2582,7 +2582,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         :scroll-x="'auto'" :pagination="false" :row-key="(r: any) => r.name" class="cp-tbl tbl-mem-swaps"
       />
     </CpToolbarCard>
-    <CpToolbarCard v-else-if="tab === 'pending'" title="改动未生效" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'pending'" title="改动未生效" style="margin-top: var(--space-4)">
       <template #right>
         <div class="mm-toolbar">
           <NText v-if="pendData" depth="3" class="mm-time">
@@ -2702,7 +2702,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         :scroll-x="'auto'" :pagination="false" :row-key="(r: any) => r.kind" class="cp-tbl tbl-pend-reloads"
       />
     </CpToolbarCard>
-    <CpToolbarCard v-else-if="tab === 'load'" title="负载与 CPU 归因" style="margin-top: 10px">
+    <CpToolbarCard v-else-if="tab === 'load'" title="负载与 CPU 归因" style="margin-top: var(--space-4)">
       <template #right>
         <div class="mm-toolbar">
           <NText v-if="ldData" depth="3" class="mm-time">

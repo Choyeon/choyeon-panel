@@ -815,7 +815,7 @@ onMounted(refresh);
         </div>
       </template>
 
-      <NSpace vertical :size="12">
+      <div class="site-stack">
         <NAlert v-if="auditErr && !auditData" type="error" :bordered="false" size="small">
           链路对账失败：{{ auditErr }}。上下两张表都不受影响，这一卡只是判不了。
         </NAlert>
@@ -859,7 +859,7 @@ onMounted(refresh);
               <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-brand-soft)" /> 逐条链路
             </span>
             <NText depth="3" class="sa-src">
-              {{ auditData ? `共 ${auditLinks.length} 个 server 块 · 检查时间 ${auditData.as_of}` : '读不到就不列，这里不猜' }}
+              {{ auditData ? `共 ${auditLinks.length} 个 server 块 · 检查时间 ${auditData.as_of}` : '暂无链路数据' }}
             </NText>
           </div>
           <NDataTable
@@ -876,7 +876,7 @@ onMounted(refresh);
         <div v-if="(auditData?.notes || []).length" class="sa-notes">
           <div v-for="(n, i) in auditData.notes" :key="i" class="sa-note">{{ n }}</div>
         </div>
-      </NSpace>
+      </div>
     </NCard>
 
     <NCard size="small">
@@ -885,7 +885,7 @@ onMounted(refresh);
           <NIcon :component="icons.ShieldCheckmarkOutline" :size="15" color="var(--cp-ok)" /> 证书
         </span>
       </template>
-      <NSpace vertical :size="12">
+      <div class="site-stack">
         <NAlert :type="TIMER_BANNER[certsInfo.timer?.status] || 'warning'" :bordered="false" size="small">
           <div>{{ TIMER_TEXT[certsInfo.timer?.status] || '无法确认续期定时器' }}：{{ certsInfo.hint || certsInfo.reason || '接口未返回定时器状态' }}</div>
           <div v-if="certsInfo.timer?.detail" class="timer-detail">{{ certsInfo.timer.detail }}</div>
@@ -895,7 +895,7 @@ onMounted(refresh);
           本机没有可用的 certbot，以下清单由 openssl 直接读取证书文件得到（{{ certsInfo.reason }}）。
         </NAlert>
         <NAlert v-else-if="certsInfo.confirmable !== true" type="error" :bordered="false" size="small">
-          证书清单不可用：{{ certsInfo.reason }}。此处不伪造到期信息。
+          证书清单不可用：{{ certsInfo.reason }}。请检查证书来源后刷新。
         </NAlert>
 
         <!-- 这条线只由后端给（来自告警配置 alert_ssl_days），页面不自己写数字：
@@ -924,7 +924,7 @@ onMounted(refresh);
           <NText depth="3" style="font-size: var(--fs-xs)">{{ renewSummary || '最近一次续期输出' }}（输出已隐去本机路径）</NText>
           <div class="log-view" style="max-height: 240px; margin-top: var(--space-2)">{{ renewLog }}</div>
         </div>
-      </NSpace>
+      </div>
     </NCard>
 
     <NModal v-model:show="showAssign" preset="card" title="纳管并指定应用" style="width: 520px; max-width: 94vw">
@@ -969,6 +969,7 @@ onMounted(refresh);
 </template>
 
 <style scoped>
+.site-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 /* 域名链接：沿用外链的克制配色，hover 才提亮，避免列表里一排高亮链接 */
 :deep(.site-link) {
   font-size: var(--fs-sm);

@@ -72,7 +72,7 @@ defineExpose({ setMode, mode });
   >
     <NMessageProvider :duration="3000" :max="3" placement="top">
       <NNotificationProvider :max="3" placement="bottom-right">
-        <NLoadingBarProvider :delay="180" :duration="240" placement="top">
+        <NLoadingBarProvider>
           <LoadingBarBridge />
           <NDialogProvider>
             <Shell :theme-mode="mode" @update:theme-mode="setMode" />

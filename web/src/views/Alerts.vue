@@ -320,7 +320,7 @@ async function runRound(kind: 'run' | 'probe') {
         </template>
       </template>
       <template #right>
-        <NInput v-model:value="kw" placeholder="过滤来源/内容" size="small" clearable style="width: 200px; max-width: 100%">
+        <NInput v-model:value="kw" placeholder="过滤来源/内容" :input-props="{ 'aria-label': '按来源或内容过滤告警' }" size="small" clearable style="width: 200px; max-width: 100%">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
         <NSelect

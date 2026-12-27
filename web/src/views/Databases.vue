@@ -20,6 +20,10 @@ const isAdmin = computed(() => getRole() === 'admin');
 const dbs = ref<any[]>([]);
 const roles = ref<any[]>([]);
 const redis = ref<any>(null);
+const loading = ref(true);
+const dbError = ref('');
+const rolesError = ref('');
+let loadId = 0;
 const sql = ref('');
 // 控制台必须有明确的执行库：服务端曾经没有这个参数，语句一律跑在 psql 的默认库上，
 // 用户在浏览标签选了业务库、切到控制台查同一张表却报「表不存在」，界面一个字也没提库名。
@@ -39,19 +43,26 @@ const pwdValue = ref('');
 const ico = (name: string, size = 14) => icon(name, size);
 
 async function load() {
-  try {
-    dbs.value = await api.pgDbs();
-    if (Array.isArray(dbs.value)) roles.value = await api.pgRoles();
-  } catch (e: any) {
+  const id = ++loadId;
+  loading.value = true;
+  const [databases, users, cache] = await Promise.allSettled([api.pgDbs(), api.pgRoles(), api.redis()]);
+  if (id !== loadId) return;
+  dbError.value = '';
+  rolesError.value = '';
+  if (databases.status === 'fulfilled' && Array.isArray(databases.value)) {
+    dbs.value = databases.value;
+  } else {
     dbs.value = [];
+    dbError.value = databases.status === 'rejected' ? databases.reason?.message || '读取失败' : '未获取到数据库列表';
+  }
+  if (users.status === 'fulfilled' && Array.isArray(users.value)) {
+    roles.value = users.value;
+  } else {
     roles.value = [];
-    msg.error(`PostgreSQL: ${e.message}`);
+    rolesError.value = users.status === 'rejected' ? users.reason?.message || '读取失败' : '未获取到角色列表';
   }
-  try {
-    redis.value = await api.redis();
-  } catch (e: any) {
-    redis.value = { error: e.message };
-  }
+  redis.value = cache.status === 'fulfilled' ? cache.value : { error: cache.reason?.message || '读取失败' };
+  loading.value = false;
 }
 
 const dbCols: any[] = [
@@ -484,7 +495,7 @@ async function delKeys(keys: string[]) {
   <div>
     <PageHeader title="数据库" sub="PostgreSQL 与 Redis 的库、角色、密码与轻量 SQL 控制台">
       <template #actions>
-        <NButton size="small" tertiary :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
+        <NButton size="small" tertiary :loading="loading" :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
       </template>
     </PageHeader>
 
@@ -496,21 +507,20 @@ async function delKeys(keys: string[]) {
             <NSpace justify="space-between" align="center" style="width: 100%">
               <span class="section-title"><NIcon :component="icons.ServerOutline" :size="15" color="var(--cp-brand-soft)" /> 数据库列表</span>
               <NSpace :size="8">
-                <NButton size="small" tertiary @click="load" :icon="ico('RefreshOutline')">刷新</NButton>
                 <NButton v-if="isAdmin" size="small" type="primary" :icon="ico('AddOutline')" @click="showDb = true">新建数据库</NButton>
               </NSpace>
             </NSpace>
             <!-- 两个列表同屏，这里不用 --table-h 撑满视口（角色表已有 320 固定上限），保持自然高度 -->
-            <NDataTable size="small" :bordered="false" :columns="dbColsV" :data="Array.isArray(dbs) ? dbs : []" :row-key="(r: any) => r.name" :scroll-x="'auto'">
-              <template #empty><EmptyBox text="无法读取数据库列表（PostgreSQL 未运行？）" /></template>
+            <NDataTable size="small" :bordered="false" :loading="loading" :columns="dbColsV" :data="Array.isArray(dbs) ? dbs : []" :row-key="(r: any) => r.name" :scroll-x="'auto'">
+              <template #empty><EmptyBox :text="loading ? '正在读取数据库…' : dbError ? '数据库列表读取失败' : '暂无数据库'" :hint="!loading ? dbError : ''" /></template>
             </NDataTable>
 
             <NSpace justify="space-between" align="center" style="width: 100%; margin-top: var(--space-2)">
               <span class="section-title"><NIcon :component="icons.KeyOutline" :size="15" color="var(--cp-warn)" /> 用户 / 角色</span>
               <NButton v-if="isAdmin" size="small" :icon="ico('AddOutline')" @click="showRole = true">新建用户</NButton>
             </NSpace>
-            <NDataTable size="small" :bordered="false" :columns="roleColsV" :data="Array.isArray(roles) ? roles : []" :row-key="(r: any) => r.name" :max-height="320" :scroll-x="'auto'">
-              <template #empty><EmptyBox text="没有可读取的角色（PostgreSQL 未运行？）" /></template>
+            <NDataTable size="small" :bordered="false" :loading="loading" :columns="roleColsV" :data="Array.isArray(roles) ? roles : []" :row-key="(r: any) => r.name" :max-height="320" :scroll-x="'auto'">
+              <template #empty><EmptyBox :text="loading ? '正在读取角色…' : rolesError ? '角色列表读取失败' : '暂无角色'" :hint="!loading ? rolesError : ''" /></template>
             </NDataTable>
           </NSpace>
         </NTabPane>

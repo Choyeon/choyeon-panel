@@ -872,12 +872,17 @@ function confirmDeleteTarget(r: any) {
         <NButton v-if="isAdmin" size="small" type="primary" :icon="icon('AddOutline', 14)" @click="openCreate">新建备份任务</NButton>
       </template>
       <template #right>
+        <NButton size="small" :icon="icon('FolderOpenOutline', 16)" @click="router.push({ path: '/backups/files' })">备份文件</NButton>
         <NSelect v-model:value="autoSec" :options="AUTO_OPTS" size="small" style="width: 130px; max-width: 100%" aria-label="自动刷新间隔" />
         <NButton size="small" tertiary :loading="loading || refreshing" :disabled="loading || refreshing" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
       </template>
 
       <NAlert type="info" :bordered="false" size="small" style="margin-bottom: var(--space-3)">
-        产物在本页管理、在「备份文件」页统一下载/恢复/清理。调度由 systemd timer 独立完成，面板进程停止不影响备份执行。PG 用 pg_dump 自定义格式；应用目录打包自动排除 node_modules / .venv / .next / .output；SQLite 走在线备份 API，热备份不会写出页不一致的库。
+        在「备份文件」页下载、恢复或清理备份。计划由 systemd timer 独立执行，面板停止后仍会按时运行。
+        <details class="backup-formats">
+          <summary>备份格式与排除目录</summary>
+          PostgreSQL 使用 pg_dump 自定义格式，SQLite 使用在线备份 API。应用目录打包时会排除 node_modules、.venv、.next 和 .output。
+        </details>
       </NAlert>
 
       <NDataTable
@@ -981,7 +986,7 @@ function confirmDeleteTarget(r: any) {
       </NDrawerContent>
     </NDrawer>
 
-    <CpToolbarCard v-if="isAdmin" title="异地备份目标" style="margin-top: 10px">
+    <CpToolbarCard v-if="isAdmin" title="异地备份目标" class="cp-card-gap">
       <template #left>
         <NButton size="small" type="primary" :icon="icon('AddOutline', 14)" @click="openTargetCreate">新建异地目标</NButton>
       </template>
@@ -1124,3 +1129,8 @@ function confirmDeleteTarget(r: any) {
     <ConfirmActionDialog v-if="isAdmin" ref="tgDelDialog" />
   </div>
 </template>
+
+<style scoped>
+.backup-formats { margin-top: var(--space-1); font-size: var(--fs-sm); }
+.backup-formats summary { width: fit-content; cursor: pointer; color: var(--cp-brand); padding-block: 4px; }
+</style>

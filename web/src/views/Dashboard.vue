@@ -25,6 +25,10 @@ const apps = ref<any[]>([]);
 const appsError = ref('');
 const failedUnits = ref<string[]>([]);
 const sideError = ref('');
+const sideLoading = ref(true);
+const serviceCount = ref(0);
+const procError = ref('');
+const procLoading = ref(true);
 const rtLoading = ref(true);
 
 // 卸载后 in-flight 请求的回包一律丢弃（api 层不透传 AbortController，仓库不许改它）；
@@ -51,6 +55,10 @@ const greet = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '�
 /* ---------- 概览计数（一次请求拿齐，取代各页拉全表再数长度） ---------- */
 const ov = ref<any>(null);
 const ovError = ref('');
+const overviewIcons: Record<string, string> = {
+  '/sites': 'GlobeOutline', '/apps': 'ApplicationsOutline', '/cron': 'TimeOutline',
+  '/backups': 'LayersOutline', '/alerts': 'AlertCircleOutline',
+};
 const ovItems = computed(() => {
   const o = ov.value;
   const list: { label: string; to: string; value: number | null; note: string; danger?: boolean }[] = [
@@ -123,7 +131,7 @@ function toneOf(v: number | null, warn: number, err: number): Tone {
 }
 const loadWord = computed(() => {
   const v = loadVal.value;
-  if (v == null) return '采集中';
+  if (v == null) return rtLoading.value ? '采集中' : UNKNOWN_LABEL;
   return v < 70 ? '运行流畅' : v < 100 ? '有一定压力' : '负载偏高';
 });
 // 标签报「哪块盘」（挂载点），不报我们从哪个目录量到的：`/root/www/choyeon-panel/data`
@@ -170,7 +178,7 @@ const gauges = computed(() => {
     },
     {
       key: 'disk', label: diskLabel.value, percent: diskVal.value,
-      text: diskVal.value == null ? '-' : String(diskVal.value),
+      text: gaugeText(diskVal.value),
       unit: '%', detail: `${bytesText(stat.value.diskUsed)} / ${bytesText(stat.value.diskTotal)}`,
       note: stat.value.diskPath ? `量自数据目录 ${stat.value.diskPath}` : '',
       warn: num(stat.value.diskWarnPct), crit: num(stat.value.diskCritPct),
@@ -433,6 +441,7 @@ async function loadSide() {
   // 的超时把已经拿到的 apps 一起丢掉，"应用"卡片转而说「应用列表获取失败」。
   const [a, sv] = await Promise.allSettled([api.apps(), api.services()]);
   if (disposed) return;
+  sideLoading.value = false;
   if (a.status === 'fulfilled') {
     apps.value = a.value;
     appsError.value = '';
@@ -441,6 +450,7 @@ async function loadSide() {
     appsError.value = a.reason?.message || '应用列表获取失败';
   }
   if (sv.status === 'fulfilled') {
+    serviceCount.value = sv.value.length;
     failedUnits.value = sv.value.filter((x: any) => x.active === 'failed').map((x: any) => x.unit);
     sideError.value = '';
   } else {
@@ -470,8 +480,14 @@ async function loadProcs() {
     // 取 50 条（后端上限）：前 10 条常显，剩下的是"可折叠的部分"，
     // 不取够的话折叠区永远是空的，这个"展开"按钮就成了摆设。
     const d = await req('/system/processes?limit=50');
-    if (!disposed) procs.value = d.items || [];
-  } catch { /* 保留上一帧，进程表偶发失败不清空列表 */ }
+    if (disposed) return;
+    procs.value = d.items || [];
+    procError.value = '';
+  } catch (e: any) {
+    if (!disposed) procError.value = e?.message || '进程列表读取失败';
+  } finally {
+    if (!disposed) procLoading.value = false;
+  }
 }
 
 async function probeAlerts() {
@@ -499,7 +515,7 @@ async function refresh() {
   }
 }
 
-const appCardTitle = computed(() => (appsError.value ? '应用' : `应用（${runningApps.value}/${apps.value.length} 运行中）`));
+const appCardTitle = computed(() => (sideLoading.value || appsError.value ? '应用' : `应用（${runningApps.value}/${apps.value.length} 运行中）`));
 
 /* 进程列表分两段：常显前 10 条，展开后露出其余（后端最多给 50 条）。
    procsOpen 控制的只是"多的那一段"，不是整张卡——整张卡现在默认就是摊开的。 */
@@ -508,14 +524,13 @@ const procsRest = computed(() => procs.value.slice(PROCS_FOLD));
 const procsShown = computed(() => (procsOpen.value ? procs.value : procsHead.value));
 
 const quickOpts = [
-  { label: '部署新应用', key: 'deploy', icon: 'AddOutline', to: '/apps' },
-  { label: '打开终端', key: 'term', icon: 'TerminalOutline', to: '/terminal', disabled: !isAdmin },
+  ...(isAdmin ? [{ label: '打开终端', key: 'term', icon: 'TerminalOutline', to: '/terminal' }] : []),
   { label: '查看备份', key: 'bk', icon: 'TimeOutline', to: '/backups' },
+  { label: '查看告警', key: 'alerts', icon: 'AlertCircleOutline', to: '/alerts' },
 ];
 const quickMenu = quickOpts.map((o) => ({
   label: o.label,
   key: o.key,
-  disabled: o.disabled,
   icon: () => h(NIcon, { component: icons[o.icon], size: 16 }),
 }));
 // 选项级 onClick 不在 DropdownOption 上，naive-ui 只认 NDropdown 的 :on-select。
@@ -552,71 +567,61 @@ onBeforeUnmount(() => {
 
 <template>
   <NSpace vertical :size="16">
-    <!-- 顶部眉标：标识这一屏是"实时系统状态"，强化层级（原型 .page-eyebrow） -->
-    <div class="cp-eyebrow">实时系统状态 · LIVE</div>
-
-    <!-- hero -->
-    <div class="hero cp-rise">
-      <div style="min-width: 0">
-        <div class="hero-greet">{{ greet }}，欢迎回到 <b>choyeon panel</b></div>
+    <header class="hero cp-rise">
+      <div class="host-info">
+        <h1>{{ greet }}，欢迎回到 choyeon panel</h1>
         <div class="hero-host">
-          <NIcon :component="icons.ServerOutline" :size="15" color="var(--cp-brand-soft)" />
+          <NIcon :component="icons.ServerOutline" :size="16" />
           <span class="cp-prose">{{ info.hostname || '本机' }} · {{ info.prettyName || info.platform || (infoError || '加载中') }}</span>
+          <span v-if="sideLoading" class="st idle">正在检查服务…</span>
+          <span v-else-if="sideError || !serviceCount" class="st warn"><span class="dot warn"></span>服务状态未知</span>
+          <span v-else-if="!failedUnits.length" class="st ok"><span class="dot ok"></span>服务正常</span>
+          <span v-else class="st err"><span class="dot err"></span>{{ failedUnits.length }} 个服务异常</span>
         </div>
       </div>
-      <NSpace align="center" :size="8">
-        <NTag v-if="info.node" round size="small" :bordered="false" type="info">{{ info.node }}</NTag>
-        <span v-if="sideError" class="st warn"><span class="dot warn"></span>服务状态未知</span>
-        <span v-else-if="!failedUnits.length" class="st ok"><span class="dot ok"></span>服务正常</span>
-        <span v-else class="st err"><span class="dot err"></span>{{ failedUnits.length }} 个服务异常</span>
-        <!-- 最常用动作从「快捷操作」下拉里提级为显式主按钮，层级更清楚（原型 hero 显式操作） -->
-        <NButton type="primary" size="small" class="cp-press" :icon="icon('AddOutline')" @click="router.push('/apps')">部署应用</NButton>
-        <!-- 统计每 3s 自动刷，这里的手动刷新是为了立刻确认刚做过的操作（部署/改配置）生效 -->
-        <NButton size="small" tertiary :loading="refreshing" :icon="icon('RefreshOutline')" title="立即刷新状态" @click="refresh">刷新</NButton>
+      <div class="hero-actions">
+        <NButton v-if="isAdmin" type="primary" size="small" :icon="icon('AddOutline')"
+                 @click="router.push({ path: '/apps', query: { create: '1' } })">新建应用</NButton>
+        <NButton v-else type="primary" size="small" @click="router.push('/apps')">查看应用</NButton>
+        <NButton size="small" :loading="refreshing" :icon="icon('RefreshOutline', 16)" title="立即刷新状态" @click="refresh">刷新</NButton>
         <NDropdown trigger="click" :options="quickMenu" :on-select="quickGo">
-          <NButton round size="small" class="cp-press">快捷操作</NButton>
+          <NButton size="small" aria-haspopup="menu">
+            快捷操作 <NIcon :component="icons.ChevronForwardOutline" class="quick-caret" :size="13" />
+          </NButton>
         </NDropdown>
-      </NSpace>
-    </div>
+      </div>
+    </header>
 
-    <!-- 主体两列（1Panel 首页是 el-col 16/8）：左 = 概览 → 状态 → 监控，右 = 系统信息 → 应用 → 服务健康 -->
+    <section class="overview cp-rise" aria-label="概览">
+      <div class="ov-row">
+        <router-link v-for="it in ovItems" :key="it.to" class="ov-item" :class="{ danger: it.danger }"
+                     :to="it.to" :aria-label="`${it.label} ${it.value ?? '未知'}，前往${it.label}页面`">
+          <span class="ov-label">
+            <NIcon :component="icons[overviewIcons[it.to]]" :size="17" />{{ it.label }}
+          </span>
+          <span class="ov-num">
+            <TweenNumber v-if="it.value != null" :value="it.value" />
+            <template v-else>—</template>
+          </span>
+          <span v-if="!ovError" class="ov-note cp-prose">{{ ov ? it.note : '读取中' }}</span>
+          <NIcon :component="icons.ChevronForwardOutline" class="ov-arrow" :size="14" aria-hidden="true" />
+        </router-link>
+      </div>
+      <p v-if="ovError" class="ov-error cp-help-warn" role="status">概览读取失败，30 秒后自动重试。{{ ovError }}</p>
+    </section>
+
     <div class="home-grid">
       <div class="home-main">
-        <!-- 概览：1Panel 的卡片高 166px，格子里"标签在上、数字在下"，数字是 link 按钮 -->
-        <NCard size="small" class="ov-card cp-card-primary cp-rise" style="--i:1">
+        <NCard size="small" class="cp-rise" style="--i:2">
           <template #header>
             <div class="cp-card-head">
-              <div class="cp-eyebrow">关键指标</div>
-              <span class="section-title">概览</span>
-            </div>
-          </template>
-          <div class="ov-row">
-            <div
-              v-for="(it, i) in ovItems" :key="it.label" class="ov-item cp-rise" :class="{ danger: it.danger }"
-              :style="`--i:${i}`" role="link" tabindex="0" :aria-label="`${it.label} ${it.value ?? '未知'}，前往${it.label}页面`"
-              @click="router.push(it.to)" @keyup.enter="router.push(it.to)" @keyup.space.prevent="router.push(it.to)"
-            >
-              <div class="ov-label">{{ it.label }}</div>
-              <div class="ov-num">
-                <TweenNumber v-if="it.value != null" :value="it.value" />
-                <template v-else>—</template>
-              </div>
-              <div class="ov-note cp-prose" :title="ov ? it.note : (ovError || '读取中')">{{ ov ? it.note : (ovError || '读取中') }}</div>
-            </div>
-          </div>
-          <EmptyBox v-if="ovError" :text="`概览计数获取失败：${ovError}，30 秒轮询会自动重试`" />
-        </NCard>
-
-        <NCard size="small" class="cp-card-primary cp-rise" style="--i:2">
-          <template #header>
-            <div class="cp-card-head">
-              <div class="cp-eyebrow">资源占用</div>
-              <span class="section-title">状态</span>
+              <span class="section-title">资源占用</span>
             </div>
           </template>
           <template #header-extra>
-            <NText v-if="statError" depth="3" class="sfoot" :title="statError">
-              <span class="dot err" aria-hidden="true"></span>采样中断，显示的是上一帧
+            <NText v-if="rtLoading" depth="3" class="sfoot">正在采样…</NText>
+            <NText v-else-if="statError" depth="3" class="sfoot" :title="statError">
+              <span class="dot err" aria-hidden="true"></span>{{ monBuf.length ? '采样中断，显示上次结果' : '采样失败，等待重试' }}
             </NText>
             <NText v-else depth="3" class="sfoot"><span class="dot ok live" aria-hidden="true"></span>每 3 秒采样</NText>
           </template>
@@ -646,11 +651,11 @@ onBeforeUnmount(() => {
           </template>
           <div class="chip-row">
             <span v-for="c in monChips" :key="c.k" class="cp-chip">{{ c.k }} <b>{{ c.v }}</b></span>
-            <span v-if="monNicDown" class="cp-chip down">{{ monNic }} 链路已断开，速率仅供占位</span>
-            <span v-else-if="!nicList.length" class="cp-chip down">未识别到物理网卡</span>
+            <span v-if="monMode === 'net' && monNicDown" class="cp-chip down">{{ monNic }} 链路已断开，速率仅供占位</span>
+            <span v-else-if="monMode === 'net' && !rtLoading && !statError && !nicList.length" class="cp-chip down">未识别到物理网卡</span>
           </div>
           <MetricChart
-            :xs="monXs" :series="monSeries" height="383px" :loading="rtLoading" :anim-key="monMode"
+            :xs="monXs" :series="monSeries" height="clamp(220px, 30dvh, 320px)" :loading="rtLoading" :anim-key="monMode"
             :y-fmt="rateAxisFmt" :tip-fmt="rateTipFmt" y-name="( B/s )" data-zoom legend
           />
           <NText depth="3" class="chart-foot">
@@ -660,10 +665,9 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="home-aside">
-        <NCard size="small" class="cp-card-primary cp-rise" style="--i:1">
+        <NCard size="small" class="cp-rise" style="--i:1">
           <template #header>
             <div class="cp-card-head">
-              <div class="cp-eyebrow">主机信息</div>
               <span class="section-title">系统信息</span>
             </div>
           </template>
@@ -671,10 +675,9 @@ onBeforeUnmount(() => {
           <div v-if="infoError" class="cp-help">系统信息获取失败：{{ infoError }}——上面几行为空是因为没取到，不是这台机器没有该项</div>
         </NCard>
 
-        <NCard size="small" class="cp-card-primary cp-rise" style="--i:2">
+        <NCard size="small" class="cp-rise" style="--i:2">
           <template #header>
             <div class="cp-card-head">
-              <div class="cp-eyebrow">应用实例</div>
               <span class="section-title">{{ appCardTitle }}</span>
             </div>
           </template>
@@ -684,27 +687,30 @@ onBeforeUnmount(() => {
           <div v-for="(a, ai) in apps.slice(0, 6)" :key="a.id" class="app-row cp-rise" :style="`--i:${ai}`" role="button" tabindex="0"
                :aria-label="`查看应用 ${a.name}`"
                @click="router.push(`/apps/${a.id}`)" @keyup.enter="router.push(`/apps/${a.id}`)" @keyup.space.prevent="router.push(`/apps/${a.id}`)">
-            <NIcon :component="a.type === 'node' ? icons.LogoElectron : icons.LogoPython" :size="18" :color="a.type === 'node' ? 'var(--cp-node)' : 'var(--cp-python)'" />
+            <NIcon :component="a.type === 'node' ? icons.LogoElectron : a.type === 'python' ? icons.LogoPython : icons.CubeOutline" :size="18" :color="a.type === 'node' ? 'var(--cp-node)' : 'var(--cp-python)'" />
             <span class="app-name cp-prose" :title="a.name">{{ a.name }}</span>
-            <span class="dot" :class="a.running ? 'ok' : 'idle'"></span>
+            <span class="dot" :class="a.running ? 'ok' : a.deploying ? 'warn' : 'idle'"></span>
             <NText depth="3" style="font-size: var(--fs-xs)">{{ a.running ? '运行中' : a.deploying ? '部署中' : '已停止' }}</NText>
           </div>
-          <EmptyBox v-if="!apps.length" :text="appsError ? `${appsError}，下个刷新周期自动重试` : '暂无应用，去应用页创建第一个'" />
-          <div v-else-if="appsError" class="cp-help">应用列表最近一次获取失败：{{ appsError }}——上面是上一轮取到的结果</div>
+          <p v-if="sideLoading" class="sfoot">正在读取应用…</p>
+          <EmptyBox v-else-if="!apps.length" :text="appsError ? `${appsError}，下个刷新周期自动重试` : '暂无应用'" />
         </NCard>
 
-        <NCard size="small" class="cp-rise" style="--i:3" :class="['cp-card-primary', { 'cp-card-danger': failedUnits.length }]">
+        <NCard size="small" class="cp-rise" style="--i:3" :class="{ 'cp-card-danger': failedUnits.length }">
           <template #header>
             <div class="cp-card-head">
-              <div class="cp-eyebrow">系统服务</div>
               <span class="section-title">服务健康</span>
             </div>
           </template>
           <template #header-extra>
             <NButton text type="primary" size="tiny" aria-label="查看全部服务" @click="router.push('/services')">全部 <NIcon :component="icons.ChevronForwardOutline" /></NButton>
           </template>
-          <EmptyBox v-if="sideError" :text="`服务状态获取失败：${sideError}`" />
-          <EmptyBox v-else-if="!failedUnits.length" text="所有 systemd 服务运行正常，无 failed 单元" />
+          <p v-if="sideLoading" class="sfoot">正在检查服务…</p>
+          <EmptyBox v-else-if="sideError" :text="`服务状态获取失败：${sideError}`" />
+          <EmptyBox v-else-if="!serviceCount" text="暂未获取到系统服务" />
+          <div v-else-if="!failedUnits.length" class="healthy">
+            <NIcon :component="icons.CheckmarkCircleOutline" :size="18" />已检查 {{ serviceCount }} 个服务，未发现失败单元
+          </div>
           <div v-else>
             <div v-for="u in failedUnits.slice(0, 6)" :key="u" class="app-row" role="button" tabindex="0"
                  :aria-label="`查看异常服务 ${u}`"
@@ -780,7 +786,6 @@ onBeforeUnmount(() => {
         <NCard size="small">
           <template #header>
             <div class="cp-card-head">
-              <div class="cp-eyebrow">资源占用</div>
               <span class="section-title">{{ procs.length > PROCS_FOLD ? `进程 Top ${PROCS_FOLD}` : '进程' }}</span>
             </div>
           </template>
@@ -794,8 +799,10 @@ onBeforeUnmount(() => {
           <!-- 折叠只做进出挂载，不给它套 out-in 模式的 <Transition>：out-in 要等离场那一拍播完才挂新内容，
                而 transitionend 依赖帧调度——页面拿不到帧时列表就永远不出现（Shell.vue 也因「多等一拍」
                明确不用 out-in）。展开走 cp-rise 逐行错峰，收起瞬时，不需要戏。 -->
-          <div v-if="!procs.length" class="sfoot">暂无进程数据</div>
-          <div v-else>
+          <div v-if="procError" class="cp-help cp-help-warn" role="status">{{ procError }}{{ procs.length ? '，显示上次结果' : '，等待重试' }}</div>
+          <div v-if="procLoading" class="sfoot">正在读取进程…</div>
+          <div v-else-if="!procs.length && !procError" class="sfoot">暂无进程数据</div>
+          <div v-if="procs.length">
             <div class="proc-row proc-head">
               <span>PID</span><span>进程</span><span class="proc-user">用户</span><span class="num">CPU</span><span class="num">内存</span>
             </div>
@@ -810,10 +817,9 @@ onBeforeUnmount(() => {
         </NCard>
       </NGridItem>
       <NGridItem span="1">
-        <NCard size="small" class="cp-card-primary">
+        <NCard size="small">
           <template #header>
             <div class="cp-card-head">
-              <div class="cp-eyebrow">实时告警</div>
               <NSpace align="center" :size="8" :wrap="false">
                 <span class="section-title">最近告警</span>
                 <NTag size="tiny" :bordered="false" :type="alertsState === 'ready' ? 'success' : alertsState === 'error' ? 'warning' : 'default'">
@@ -825,7 +831,7 @@ onBeforeUnmount(() => {
           <template #header-extra>
             <NButton text type="primary" size="tiny" aria-label="前往告警中心" @click="router.push('/alerts')">告警中心 <NIcon :component="icons.ChevronForwardOutline" /></NButton>
           </template>
-          <EmptyBox v-if="alertsState === 'absent'" text="这一轮没读到未确认告警：请求 /api/alerts/open 返回 404（这个后端上没有它），此处不展示伪造数据" />
+          <EmptyBox v-if="alertsState === 'absent'" text="当前服务端暂不支持查看未确认告警" />
           <EmptyBox v-else-if="alertsState === 'error'" :text="`未确认告警获取失败：${alertsMsg}`" />
           <EmptyBox v-else-if="alertsState === 'loading'" text="正在读取未确认告警…" />
           <template v-else>
@@ -834,7 +840,7 @@ onBeforeUnmount(() => {
               <span class="alert-msg cp-prose">{{ a.message }}</span>
               <NText depth="3" class="alert-ts">{{ fmtAgo(a.ts) }}</NText>
             </div>
-            <EmptyBox v-if="!openAlerts.length" text="没有未确认告警，一切正常" />
+            <EmptyBox v-if="!openAlerts.length" text="没有未确认告警" />
             <NText v-if="alertTotal > openAlerts.length" depth="3" class="alert-more">
               另有 {{ alertTotal - openAlerts.length }} 条未确认，去告警中心查看
             </NText>
@@ -846,78 +852,61 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.hero {
+.hero, .hero-host, .hero-actions, .healthy {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   flex-wrap: wrap;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--cp-brand) 12%, transparent), color-mix(in srgb, var(--cp-brand-accent) 7%, transparent));
-  border: 1px solid color-mix(in srgb, var(--cp-brand) 18%, transparent);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4) var(--space-5);
+  gap: var(--space-2);
 }
-.hero-greet { font-size: var(--fs-md); color: var(--cp-text); }
-.hero-greet b { color: var(--cp-brand-soft); }
-.hero-host { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--cp-text-mute); margin-top: var(--space-1); }
-.sfoot { font-size: var(--fs-2xs); color: var(--cp-text-mute); margin-top: var(--space-1); }
-
-/* ---------- 概览条（1Panel：卡片 166px 高，标签在上、数字在下、数字是 link 按钮） ---------- */
-.ov-card :deep(.n-card__content) { min-height: 106px; }
-/* 概览格子：用 flex + flex-grow 而不是 grid。grid 的 auto-fit 列数和格子数（管理员 5、
-   只读 4）永远除不尽，最后一段会露出容器底色，实测在 375/640/1100 档都是一块灰色空洞；
-   flex-grow 让最后一行的格子自己摊满剩余宽度，任何档数、任何格子数都不留洞。
-   分隔线改由格子自己画（右边 + 下边），容器补一圈同色描边，边缘那两条正好被描边盖住。 */
-.ov-row {
-  display: flex;
-  flex-wrap: wrap;
-  border: 1px solid var(--cp-line);
-  border-radius: var(--radius-lg);
+.hero { justify-content: space-between; gap: var(--space-4); }
+.host-info { min-width: 0; }
+.hero h1 { margin: 0; font-size: 23px; line-height: 1.4; font-weight: 650; letter-spacing: -0.02em; color: var(--cp-text-strong); }
+.hero-host { font-size: var(--fs-sm); color: var(--cp-text-dim); margin-top: 6px; }
+.hero-host .st { padding-left: 12px; margin-left: 4px; border-left: 1px solid var(--cp-border-strong); }
+.quick-caret { transform: rotate(90deg); margin-left: 6px; }
+.healthy { color: var(--cp-ok); font-size: var(--fs-sm); }
+.sfoot { font-size: var(--fs-xs); color: var(--cp-text-mute); }
+.overview {
+  border: 1px solid var(--cp-border);
+  border-radius: 12px;
   overflow: hidden;
-}
-.ov-item {
-  flex: 1 1 105px;
-  position: relative;
+  box-shadow: var(--shadow-card);
   background: var(--cp-bg-1);
-  border-bottom: 1px solid var(--cp-line);
-  padding: var(--space-3) var(--space-2);
-  text-align: center;
-  cursor: pointer;
-  transition: background var(--dur) var(--ease);
+}
+.ov-row { display: flex; flex-wrap: wrap; gap: 1px; background: var(--cp-line); }
+.ov-item {
+  position: relative;
+  display: grid;
+  align-content: start;
+  flex: 1 1 134px;
+  gap: 4px;
   min-width: 0;
+  padding: 18px clamp(16px, 1.6vw, 28px);
+  background: var(--cp-bg-1);
+  text-decoration: none;
+  transition: background-color var(--dur) var(--ease);
 }
 .ov-item:hover, .ov-item:focus-visible { background: var(--cp-hover); }
-/* 悬停时顶部亮出一条主色细线（只缩放，不改尺寸）：这一格是「点进去」的入口，
-   仅背景加深半档读起来像整块卡片在呼吸，说不清它到底能不能点。 */
-.ov-item::after {
-  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px;
-  background: var(--cp-brand); transform: scaleX(0); transform-origin: left;
-  transition: transform var(--dur) var(--ease);
-}
-.ov-item:hover::after, .ov-item:focus-visible::after { transform: scaleX(1); }
-.ov-item.danger::after { background: var(--cp-err); }
-.ov-item + .ov-item { border-left: 1px solid var(--cp-line); }
-.ov-item:focus-visible { outline: 2px solid var(--cp-brand); outline-offset: -2px; }
-.ov-label { font-size: var(--fs-md); color: var(--cp-text-dim); }
+.ov-item:focus-visible { outline-offset: -2px; }
+.ov-label { display: flex; gap: 8px; align-items: center; font-size: var(--fs-sm); font-weight: 500; color: var(--cp-text-dim); }
+.ov-label i { color: var(--cp-brand); }
+.ov-item .ov-arrow { position: absolute; top: 21px; right: 14px; color: var(--cp-text-mute); }
 .ov-num {
-  margin-top: 10px;
-  font-size: 26px;
-  line-height: 32px;
-  font-weight: 600;
-  color: var(--cp-brand);
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  color: var(--cp-text-strong);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-.ov-item.danger .ov-num { color: var(--cp-err); }
-/* 危险项（未确认告警 > 0）整格淡红底，和「危险主卡」同一红档，让问题项在概览里立刻跳出来 */
-.ov-item.danger { background: color-mix(in srgb, var(--cp-err) 9%, transparent); }
-.ov-note { font-size: var(--fs-xs); color: var(--cp-text-mute); margin-top: 2px; }
-
-/* ---------- 状态仪表 + 监控 / 侧栏 两列（1Panel 首页是 el-col 16/8 = 2fr/1fr） ---------- */
-.home-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-.home-main, .home-aside { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-/* 1Panel 的状态区是 12 栅格、每环占 3（一行四个），窄屏每环占 6（一行两个） */
-.gauge-row { display: grid; grid-template-columns: repeat(12, 1fr); gap: 10px; }
-.gauge-row > * { grid-column: span 3; }
+.ov-item:hover .ov-num { color: var(--cp-brand); }
+.ov-item.danger .ov-num, .ov-item.danger .ov-label i { color: var(--cp-err); }
+.ov-note { font-size: var(--fs-xs); color: var(--cp-text-mute); }
+.ov-error { margin: 0; padding: var(--space-3); overflow-wrap: anywhere; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr); gap: var(--space-4); align-items: start; }
+.home-main, .home-aside { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.gauge-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: var(--space-3); }
 .cp-chip.down {
   background: color-mix(in srgb, var(--cp-err) 9%, transparent);
@@ -926,16 +915,35 @@ onBeforeUnmount(() => {
 }
 .cp-chip.down b { color: var(--cp-err); }
 .nic-select { width: 200px; }
-/* 网卡选择 200px + 段选 ~120px 在 375 档放不下（卡片头内宽 301px），实测工具条折成两行、
-   卡片头高到 150px。压到 140px 后两者同排一行，网卡名过长时选择框自己出省略号。 */
-@media (max-width: 640px) { .nic-select { width: 140px; } }
 .chart-foot { display: block; margin-top: var(--space-2); font-size: var(--fs-xs); line-height: 1.5; }
-@media (max-width: 1023px) {
+@media (max-width: 1120px) {
   .home-grid { grid-template-columns: minmax(0, 1fr); }
-  .gauge-row > * { grid-column: span 6; }
+  .home-aside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .home-aside > :first-child { grid-row: span 2; }
 }
-@media (max-width: 560px) {
-  .gauge-row > * { grid-column: span 12; }
+@media (max-width: 760px) {
+  .home-aside { display: flex; }
+  .ov-item { flex-basis: 30%; padding: 12px; }
+  .ov-item .ov-arrow { display: none; }
+  .ov-label { gap: 5px; font-size: var(--fs-xs); }
+  .ov-num { font-size: 23px; }
+  .ov-row:not(:has(> :nth-child(5))) .ov-item { flex-basis: 40%; }
+}
+@media (max-width: 640px) {
+  .hero h1 { font-size: 19px; }
+  .hero { gap: 12px; }
+  .hero-host .st { margin-left: 0; padding: 0; border: 0; }
+  .hero-host { font-size: var(--fs-xs); }
+  .hero-actions { width: 100%; }
+  .hero-actions :deep(.n-button) { flex: auto; padding-inline: 8px; }
+  .nic-select { width: 130px; }
+  .gauge-row { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+  .chip-row { gap: 6px; }
+}
+@media (max-width: 380px) {
+  .ov-item { padding: 10px 8px; }
+  .ov-label i { display: none; }
+  .nic-select { width: 112px; }
 }
 
 /* ---------- 列表行 ---------- */
@@ -955,6 +963,8 @@ onBeforeUnmount(() => {
     transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .app-row + .app-row { margin-top: var(--space-2); }
+.app-row .dot { margin-right: -6px; flex-shrink: 0; }
+.app-row :deep(.n-text) { white-space: nowrap; }
 /* hover 抬起 1px + 同色薄影：位移走 transform，不进布局，所以同一列其它行不会跟着跳。
    键盘焦点给同一档，否则只用键盘的人整页读不到"这行能点"。 */
 .app-row:hover, .app-row:focus-visible {

@@ -592,22 +592,22 @@ watch(
         <CpStatusTag :status="appStatus.status" :text="appStatus.text" class="ad-status" />
       </div>
       <div v-if="isAdmin" class="ad-head-right">
-        <NButton size="small" type="primary" round class="cp-press" :loading="acting === 'deploy'" :disabled="!!acting" :icon="ico('CloudUploadOutline')" @click="deploy">立即部署</NButton>
-        <NButton v-if="app.repo_url" size="small" tertiary round :loading="acting === 'sync'" :disabled="!!acting || app.deploying" :icon="ico('CloudDownloadOutline')" title="拉取远端最新代码并重启，不重装依赖、不改 unit/反代" @click="sync">一键同步</NButton>
+        <NButton size="small" type="primary" class="cp-press" :loading="acting === 'deploy'" :disabled="!!acting" :icon="ico('CloudUploadOutline')" @click="deploy">立即部署</NButton>
+        <NButton v-if="app.repo_url" size="small" tertiary :loading="acting === 'sync'" :disabled="!!acting || app.deploying" :icon="ico('CloudDownloadOutline')" title="拉取远端最新代码并重启，不重装依赖、不改 unit/反代" @click="sync">一键同步</NButton>
         <NPopconfirm v-if="app.running" @positive-click="act('stop')">
           <template #trigger>
-            <NButton size="small" type="warning" round :loading="acting === 'stop'" :disabled="!!acting" :icon="ico('StopOutline')">停止</NButton>
+            <NButton size="small" type="warning" :loading="acting === 'stop'" :disabled="!!acting" :icon="ico('StopOutline')">停止</NButton>
           </template>
           此操作将停止，是否继续？
         </NPopconfirm>
-        <NButton v-else size="small" type="success" round :disabled="!!acting || app.unitMissing" :loading="acting === 'start'" :title="app.unitMissing ? '本机没有这个 systemd 单元，启动不会成功，请先立即部署' : ''" :icon="ico('PlayOutline')" @click="act('start')">启动</NButton>
+        <NButton v-else size="small" type="success" :disabled="!!acting || app.unitMissing" :loading="acting === 'start'" :title="app.unitMissing ? '本机没有这个 systemd 单元，启动不会成功，请先立即部署' : ''" :icon="ico('PlayOutline')" @click="act('start')">启动</NButton>
         <NPopconfirm @positive-click="act('restart')">
           <template #trigger>
-            <NButton size="small" tertiary round :disabled="!app.running || !!acting" :loading="acting === 'restart'" :icon="ico('SyncOutline')">重启</NButton>
+            <NButton size="small" tertiary :disabled="!app.running || !!acting" :loading="acting === 'restart'" :icon="ico('SyncOutline')">重启</NButton>
           </template>
           此操作将重启，是否继续？
         </NPopconfirm>
-        <NButton size="small" tertiary round type="error" :icon="ico('TrashOutline')" title="彻底删除应用与文件" @click="purge">彻底删除</NButton>
+        <NButton size="small" tertiary type="error" :icon="ico('TrashOutline')" title="彻底删除应用与文件" @click="purge">彻底删除</NButton>
       </div>
     </div>
     <p class="ad-sub">
@@ -632,7 +632,7 @@ watch(
           <template #header>
             <div class="res-head">
               <span class="cp-chart-title">运行状态</span>
-              <NButton size="small" tertiary round :icon="ico('RefreshOutline')" @click="loadProc">刷新</NButton>
+              <NButton size="small" tertiary :icon="ico('RefreshOutline')" @click="loadProc">刷新</NButton>
             </div>
           </template>
           <DescriptionsCard v-if="resItems.length" :items="resItems" />
@@ -659,7 +659,7 @@ watch(
 
     <PageTabBar :tabs="panes" :value="tab" @update="(k: string) => (tab = k)" />
 
-    <NCard size="small" class="cp-rise" style="--i: 2; margin-top: 10px">
+    <NCard size="small" class="cp-rise" style="--i: 2; margin-top: var(--space-4)">
       <div v-if="tab === 'config'">
         <NForm label-placement="left" label-width="100" style="max-width: 660px">
           <NSpace vertical :size="12">
@@ -676,7 +676,7 @@ watch(
                  之后再也改不动（保存载荷带着它，输入框却不存在）。于是一个把外部服务登记成
                  面板托管的应用，列表会永远红着「单元不存在」，而唯一能改的那个入口不在界面上。 -->
             <NFormItem label="已有 unit">
-              <NInput v-model:value="edit.unit_override" :readonly="!isAdmin" placeholder="纳管用：如 rosetta-backend.service，填了则不覆写 unit" :input-props="{ 'aria-label': '已有 systemd unit', class: 'mono' }" />
+              <NInput v-model:value="edit.unit_override" :readonly="!isAdmin" placeholder="已有服务名，如 api.service" :input-props="{ 'aria-label': '已有 systemd unit', class: 'mono' }" />
               <template #feedback>
                 <span v-if="app.suggestUnit" class="ad-missing">
                   面板找的是 {{ app.unit }}，本机没有；但有一个同名 unit {{ app.suggestUnit }}。
@@ -693,7 +693,7 @@ watch(
                 <span v-if="pgErr">数据库清单没取到（{{ pgErr }}）——下拉可能是空的，仍可直接输入库名后回车</span>
               </template>
             </NFormItem>
-            <NButton v-if="isAdmin" type="primary" size="small" round :loading="saving" :disabled="saving" :icon="ico('SaveOutline')" @click="save()">保存配置</NButton>
+            <NButton v-if="isAdmin" type="primary" size="small" :loading="saving" :disabled="saving" :icon="ico('SaveOutline')" @click="save()">保存配置</NButton>
           </NSpace>
         </NForm>
       </div>
@@ -718,7 +718,7 @@ watch(
             <div class="cp-break">{{ envDrift.text }}</div>
             <NSpace v-if="isAdmin" size="small" style="margin-top: var(--space-2)">
               <NButton
-                size="tiny" tertiary round :icon="ico('SyncOutline')"
+                size="tiny" tertiary :icon="ico('SyncOutline')"
                 :loading="saving" :disabled="saving" @click="save()"
               >{{ app.running ? '重新写入并重启' : '重新写入' }}</NButton>
               <NPopconfirm
@@ -726,7 +726,7 @@ watch(
                 @positive-click="save({ dropExtra: true })"
               >
                 <template #trigger>
-                  <NButton size="tiny" tertiary round type="error" :disabled="saving" :icon="ico('TrashOutline')">
+                  <NButton size="tiny" tertiary type="error" :disabled="saving" :icon="ico('TrashOutline')">
                     删除这些变量并写入
                   </NButton>
                 </template>
@@ -736,7 +736,7 @@ watch(
             </NSpace>
           </NAlert>
           <!-- 1Panel 的参数抽屉是「只读详情 / 编辑」互斥切换：默认只读，敏感值先遮罩 -->
-          <NButton v-if="isAdmin" size="small" tertiary round :icon="ico(envView === 'edit' ? 'EyeOutline' : 'PencilOutline')" style="align-self: flex-start" @click="envView = envView === 'edit' ? 'detail' : 'edit'">
+          <NButton v-if="isAdmin" size="small" tertiary :icon="ico(envView === 'edit' ? 'EyeOutline' : 'PencilOutline')" style="align-self: flex-start" @click="envView = envView === 'edit' ? 'detail' : 'edit'">
             {{ envView === 'edit' ? '详情' : '编辑' }}
           </NButton>
           <template v-if="envView === 'detail'">
@@ -758,7 +758,7 @@ watch(
                 <NButton size="tiny" circle :icon="ico('AddOutline', 12)" aria-label="新增一项环境变量" style="margin-left: var(--space-1)" @click="create()" />
               </template>
             </NDynamicInput>
-            <NButton size="small" type="primary" round :loading="saving" :disabled="saving" :icon="ico('SaveOutline')" style="align-self: flex-start" @click="save()">保存环境变量</NButton>
+            <NButton size="small" type="primary" :loading="saving" :disabled="saving" :icon="ico('SaveOutline')" style="align-self: flex-start" @click="save()">保存环境变量</NButton>
           </template>
         </NSpace>
       </div>
@@ -780,8 +780,8 @@ watch(
               </NSpace>
             </div>
             <EmptyBox v-if="!deps.length" :text="depsErr || '暂无部署记录'" />
-            <NButton v-if="depsHasMore" size="small" tertiary round :loading="depsLoadingMore" :disabled="depsLoadingMore" style="margin-top: var(--space-2)" @click="loadMoreDeps">加载更早</NButton>
-            <NButton size="small" tertiary round :icon="ico('RefreshOutline')" style="margin-top: var(--space-2)" @click="pollDeps">刷新</NButton>
+            <NButton v-if="depsHasMore" size="small" tertiary :loading="depsLoadingMore" :disabled="depsLoadingMore" style="margin-top: var(--space-2)" @click="loadMoreDeps">加载更早</NButton>
+            <NButton size="small" tertiary :icon="ico('RefreshOutline')" style="margin-top: var(--space-2)" @click="pollDeps">刷新</NButton>
           </div>
           <div class="log-view dep-log" :class="{ 'dep-log-empty': !depLog }">{{ depLog?.log || '点击左侧记录查看部署日志' }}</div>
         </div>
@@ -820,16 +820,16 @@ watch(
           </div>
           <div style="flex: 1; min-width: 0">
             <NSpace v-if="isAdmin" size="small" style="margin-bottom: var(--space-3)" wrap>
-              <NButton size="small" tertiary round :disabled="!ngxFile || ngxFile.analysis.websocket || ngxSaving" :loading="ngxSaving" :icon="ico('PulseOutline')" @click="quick('ws')">添加 WebSocket 支持</NButton>
+              <NButton size="small" tertiary :disabled="!ngxFile || ngxFile.analysis.websocket || ngxSaving" :loading="ngxSaving" :icon="ico('PulseOutline')" @click="quick('ws')">添加 WebSocket 支持</NButton>
               <NInput v-model:value="bodySizeVal" size="small" style="width: 80px; max-width: 100%" placeholder="50m" :input-props="{ 'aria-label': '上传大小限制' }" />
-              <NButton size="small" tertiary round :disabled="!ngxFile || ngxSaving" :loading="ngxSaving" :icon="ico('DownloadOutline')" @click="quick('body')">设置上传限制</NButton>
-              <NButton size="small" tertiary round :disabled="!ngxFile || !ngxFile.analysis.ssl || ngxFile.analysis.httpsRedirect || ngxSaving" :loading="ngxSaving" :icon="ico('ShieldCheckmarkOutline')" @click="quick('redirect')">强制 HTTPS 跳转</NButton>
+              <NButton size="small" tertiary :disabled="!ngxFile || ngxSaving" :loading="ngxSaving" :icon="ico('DownloadOutline')" @click="quick('body')">设置上传限制</NButton>
+              <NButton size="small" tertiary :disabled="!ngxFile || !ngxFile.analysis.ssl || ngxFile.analysis.httpsRedirect || ngxSaving" :loading="ngxSaving" :icon="ico('ShieldCheckmarkOutline')" @click="quick('redirect')">强制 HTTPS 跳转</NButton>
             </NSpace>
             <EmptyBox v-if="!ngxFile.content" text="完整配置文本仅管理员可见：这里保留域名、HTTPS、WebSocket 与上传限制的分析结论" />
             <NInput v-else v-model:value="ngxContent" type="textarea" :readonly="!isAdmin || ngxSaving" :autosize="{ minRows: 14, maxRows: 26 }" :input-props="{ class: 'mono', 'aria-label': 'nginx 配置内容', style: 'font-size: var(--fs-xs)' }" />
             <NSpace justify="space-between" align="center" style="margin-top: var(--space-3)">
               <div class="cp-help">{{ isAdmin ? '保存将执行 nginx -t 校验，失败自动回滚并 reload 生效' : '只读账号可查看分析结论，配置全文、保存与快捷项由管理员操作' }}</div>
-              <NButton v-if="isAdmin" type="primary" size="small" round class="cp-press" :loading="ngxSaving" :disabled="ngxSaving" :icon="ico('SaveOutline')" @click="saveNginx">保存配置</NButton>
+              <NButton v-if="isAdmin" type="primary" size="small" class="cp-press" :loading="ngxSaving" :disabled="ngxSaving" :icon="ico('SaveOutline')" @click="saveNginx">保存配置</NButton>
             </NSpace>
           </div>
         </div>
@@ -864,11 +864,11 @@ watch(
             />
             <NSpace justify="space-between" align="center">
               <NSpace size="small">
-                <NButton size="small" tertiary round :icon="ico('RefreshOutline')" @click="loadUnit">重新读取</NButton>
-                <NButton v-if="unitInfo?.managed" size="small" tertiary round :disabled="unitUnreadable" @click="restoreDefaultTpl">恢复面板默认模板</NButton>
-                <NButton v-if="unitInfo?.managed" size="small" tertiary round type="warning" :loading="unitSaving || acting === 'restart'" :disabled="!!acting || unitSaving || unitUnreadable" :icon="ico('SyncOutline')" @click="saveAndRestart">保存后重启服务</NButton>
+                <NButton size="small" tertiary :icon="ico('RefreshOutline')" @click="loadUnit">重新读取</NButton>
+                <NButton v-if="unitInfo?.managed" size="small" tertiary :disabled="unitUnreadable" @click="restoreDefaultTpl">恢复面板默认模板</NButton>
+                <NButton v-if="unitInfo?.managed" size="small" tertiary type="warning" :loading="unitSaving || acting === 'restart'" :disabled="!!acting || unitSaving || unitUnreadable" :icon="ico('SyncOutline')" @click="saveAndRestart">保存后重启服务</NButton>
               </NSpace>
-              <NButton type="primary" size="small" round :loading="unitSaving" :disabled="!unitInfo?.managed || unitSaving || unitUnreadable" :icon="ico('SaveOutline')" @click="saveUnitFile">保存 Unit</NButton>
+              <NButton type="primary" size="small" :loading="unitSaving" :disabled="!unitInfo?.managed || unitSaving || unitUnreadable" :icon="ico('SaveOutline')" @click="saveUnitFile">保存 Unit</NButton>
             </NSpace>
           </template>
         </NSpace>
@@ -884,7 +884,7 @@ watch(
           <div class="cp-help">要求该域名 DNS A 记录已指向本机 IP。申请成功后自动切换为 HTTPS 反代并开启 80 → 443 跳转。</div>
           <NSpace>
             <NInput v-model:value="sslEmail" :disabled="!isAdmin" placeholder="邮箱（可选，用于到期通知）" style="width: 300px; max-width: 100%" :input-props="{ 'aria-label': 'SSL 到期通知邮箱' }" />
-            <NButton v-if="isAdmin" type="primary" round :disabled="!app.domain || acting === 'ssl'" :loading="acting === 'ssl'" :icon="ico('KeyOutline')" @click="ssl">申请 / 配置证书</NButton>
+            <NButton v-if="isAdmin" type="primary" :disabled="!app.domain || acting === 'ssl'" :loading="acting === 'ssl'" :icon="ico('KeyOutline')" @click="ssl">申请 / 配置证书</NButton>
           </NSpace>
         </NSpace>
       </div>

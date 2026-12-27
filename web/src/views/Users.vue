@@ -208,9 +208,9 @@ const filtered = computed(() => {
 
 <template>
   <div>
-    <PageHeader title="用户管理" sub="管理员可执行全部操作；只读账号可看监控/日志/数据，但不能启停、部署、删除或使用终端。两步验证由各账号在设置页自行开关，这里只显示状态">
+    <PageHeader title="用户管理" sub="管理员可管理服务器和账号。只读账号可查看监控和应用状态。两步验证由用户在设置页自行管理。">
       <template #actions>
-        <NInput v-model:value="kw" placeholder="搜索用户名/昵称" size="small" clearable style="width: 180px; max-width: 100%">
+        <NInput v-model:value="kw" placeholder="搜索用户名/昵称" :input-props="{ 'aria-label': '搜索用户名或昵称' }" size="small" clearable style="width: 180px; max-width: 100%">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
         <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
@@ -220,7 +220,10 @@ const filtered = computed(() => {
 
     <NCard size="small">
       <NDataTable size="small" :bordered="false" :loading="loading" :scroll-x="'auto'" :row-key="(u: any) => u.id" :pagination="paging" :columns="cols" :data="filtered">
-        <template #empty><EmptyBox :text="error ? '用户列表读取失败，点上方「刷新」重试' : '暂无用户'" /></template>
+        <template #empty>
+          <EmptyBox v-if="kw && !error" text="没有匹配的用户" />
+          <EmptyBox v-else :text="error ? '用户列表读取失败，点上方「刷新」重试' : '暂无用户'" />
+        </template>
       </NDataTable>
     </NCard>
 

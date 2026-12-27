@@ -403,7 +403,7 @@ watch(() => route.query.job, () => {
         :max-height="tableH"
         :row-key="(f: any) => f.name"
       >
-        <template #empty><EmptyBox :text="files.length ? '没有匹配当前筛选的备份文件' : (loadFailed ? '备份文件列表读取失败，点上方「刷新」重试' : '还没有任何备份产物，先到备份任务页立即备份一次')" /></template>
+        <template #empty><EmptyBox :text="files.length ? '没有匹配当前筛选的备份文件' : (loadFailed ? '备份文件列表读取失败，点上方「刷新」重试' : isAdmin ? '暂无备份文件，可返回备份任务页执行备份' : '暂无备份文件')" /></template>
       </NDataTable>
     </CpToolbarCard>
 

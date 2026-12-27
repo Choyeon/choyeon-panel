@@ -554,7 +554,7 @@ const nEmptyText = computed(() => {
 
 <template>
   <div>
-    <PageHeader title="日志中心" sub="journal 按 unit/时间/级别/关键词检索，访问日志 tail 白名单目录里的文件，访问统计把一次有界尾读聚成流量榜，跟随模式按同样条件定时重查">
+    <PageHeader title="日志中心" sub="检索系统日志、查看网站访问和错误日志，或按时间段统计访问量。">
       <template #actions>
         <NText class="cell-sub" style="font-size: var(--fs-xs)">只读查询，不写入任何数据</NText>
       </template>
@@ -565,20 +565,20 @@ const nEmptyText = computed(() => {
 
     <NTabs v-model:value="tab" type="line" size="small" display-directive="show:lazy" class="lg-tabs">
       <NTabPane name="journal" tab="系统日志检索">
-        <NSpace :size="8" wrap align="end" style="margin-bottom: var(--space-3)">
+        <div class="log-filters">
           <NSelect
             :value="jf.unit" size="small" style="width: 210px; max-width: 100%" filterable aria-label="按 unit 过滤"
             :options="unitOpts" placeholder="全部 unit"
             @update:value="(v: string) => { jf.unit = v; }"
           />
-          <NInput :value="jf.since" size="small" style="width: 152px; max-width: 100%" placeholder="起始 30min/6h" aria-label="起始时间" @update:value="(v: string) => { jf.since = v; }" />
-          <NInput :value="jf.until" size="small" style="width: 152px; max-width: 100%" placeholder="结束（留空=现在）" aria-label="结束时间" @update:value="(v: string) => { jf.until = v; }" />
+          <NInput :value="jf.since" size="small" style="width: 152px; max-width: 100%" placeholder="起始 30min/6h" :input-props="{ 'aria-label': '起始时间' }" @update:value="(v: string) => { jf.since = v; }" />
+          <NInput :value="jf.until" size="small" style="width: 152px; max-width: 100%" placeholder="结束（留空=现在）" :input-props="{ 'aria-label': '结束时间' }" @update:value="(v: string) => { jf.until = v; }" />
           <NSelect
             :value="jf.level" size="small" style="width: 132px; max-width: 100%" clearable aria-label="按级别过滤" placeholder="全部级别"
             :options="LEVELS.map((l) => ({ label: `${PRIO_CN[l] || l} (${l})`, value: l }))"
             @update:value="(v: string) => { jf.level = v || ''; }"
           />
-          <NInput :value="jf.grep" size="small" style="width: 220px; max-width: 100%" placeholder="关键词（PCRE 正则）" aria-label="关键词" @update:value="(v: string) => { jf.grep = v; }" @keyup.enter="searchJournal()" />
+          <NInput :value="jf.grep" size="small" style="width: 220px; max-width: 100%" placeholder="正则关键词" title="支持 PCRE 正则表达式" :input-props="{ 'aria-label': '关键词' }" @update:value="(v: string) => { jf.grep = v; }" @keyup.enter="searchJournal()" />
           <NSelect
             :value="jf.limit || null" size="small" style="width: 122px; max-width: 100%" aria-label="返回行数"
             :options="lineOpts" placeholder="行数"
@@ -592,7 +592,7 @@ const nEmptyText = computed(() => {
           <NAlert v-if="followErr" type="warning" :bordered="false" size="small" style="width: 100%">
             跟随的这一轮没取回日志（{{ followErr }}），画面停在上一次成功的那份；开关还开着，下一轮继续试。
           </NAlert>
-        </NSpace>
+        </div>
         <NSpace :size="8" wrap style="margin-bottom: var(--space-3)">
           <NText class="cell-sub" style="font-size: var(--fs-xs); align-self: center">快捷入口：</NText>
           <NButton v-for="p in PRESETS" :key="p.label" size="small" tertiary :icon="icon('DocumentTextOutline', 12)" @click="applyPreset(p)">{{ p.label }}</NButton>
@@ -612,7 +612,7 @@ const nEmptyText = computed(() => {
       </NTabPane>
 
       <NTabPane name="nginx" tab="访问/错误日志">
-        <NSpace :size="8" wrap align="end" style="margin-bottom: var(--space-3)">
+        <div class="log-filters">
           <!-- 两个下拉的初值都是 0，而 0 在没有对应选项时会被 naive 直接画成"0"：
                候选文件还没取、行数清单还没回来时，框里是一个孤零零的数字而不是提示语。
                文件那个 0 是合法序号（第一个候选），所以要按"有没有候选"判，不能按真假判。 -->
@@ -621,14 +621,14 @@ const nEmptyText = computed(() => {
             filterable placeholder="先取一次候选文件" aria-label="日志文件"
             @update:value="(v: number) => { nf.file = v; }"
           />
-          <NInput :value="nf.filter" size="small" style="width: 220px; max-width: 100%" placeholder="过滤词（子串，不区分大小写）" aria-label="过滤词" @update:value="(v: string) => { nf.filter = v; }" @keyup.enter="tailNginx" />
+          <NInput :value="nf.filter" size="small" style="width: 220px; max-width: 100%" placeholder="过滤词" title="按子串匹配，忽略大小写" :input-props="{ 'aria-label': '过滤词' }" @update:value="(v: string) => { nf.filter = v; }" @keyup.enter="tailNginx" />
           <NSelect
             :value="nf.lines || null" size="small" style="width: 122px; max-width: 100%" aria-label="尾读行数"
             :options="lineOpts" placeholder="行数"
             @update:value="(v: number) => { nf.lines = v; }"
           />
           <NButton size="small" type="primary" :loading="nLoading" :disabled="nLoading" :icon="icon('SearchOutline', 14)" @click="tailNginx">读取末尾</NButton>
-        </NSpace>
+        </div>
         <NAlert v-if="nResult?.readError" type="warning" :bordered="false" size="small">{{ nResult.source }}：{{ nResult.readError }}</NAlert>
         <NAlert v-else-if="nResult?.hint" type="info" :bordered="false" size="small">{{ nResult.hint }}</NAlert>
         <div v-else-if="nResult" class="cp-help" style="margin-bottom: var(--space-2)">
@@ -647,7 +647,7 @@ const nEmptyText = computed(() => {
       </NTabPane>
 
       <NTabPane name="stats" tab="访问统计">
-        <NSpace :size="8" wrap align="end" style="margin-bottom: var(--space-3)">
+        <div class="log-filters">
           <NSelect
             :value="statsFileOpts.length ? sf.file : null" size="small" style="width: 260px; max-width: 100%"
             :options="statsFileOpts" :disabled="!statsFileOpts.length" filterable
@@ -663,7 +663,7 @@ const nEmptyText = computed(() => {
           <NText class="cell-sub cp-break" style="font-size: var(--fs-xs); align-self: center">
             只读：解析访问日志的请求行，不返回原始日志行
           </NText>
-        </NSpace>
+        </div>
 
         <NAlert v-if="sResult?.readError" type="warning" :bordered="false" size="small">{{ sResult.source }}：{{ sResult.readError }}</NAlert>
         <NAlert v-else-if="sResult?.hint" type="info" :bordered="false" size="small">{{ sResult.hint }}</NAlert>
@@ -788,6 +788,11 @@ const nEmptyText = computed(() => {
 </template>
 
 <style scoped>
+.log-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: var(--space-3); }
+@media (max-width: 640px) {
+  .log-filters > :deep(.n-input), .log-filters > :deep(.n-select) { flex: 1 1 126px; min-width: 0; }
+  .log-filters > :deep(.n-select:first-child) { flex-basis: 100%; }
+}
 .lg-tabs :deep(.n-tabs-nav) { margin-bottom: var(--space-3); }
 .lg-follow { display: inline-flex; align-items: center; gap: 6px; padding-bottom: 4px; }
 /* h() 生成的单元格拿不到本组件的 data-v 作用域（scoped 纯 class 规则一条都不命中），

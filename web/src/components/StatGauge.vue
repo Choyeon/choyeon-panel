@@ -34,7 +34,7 @@ const props = withDefaults(
     /** 悬停说明：这块盘是从哪个目录量到的。标签只报盘名，出处放这里 */
     note?: string;
   }>(),
-  { unit: '', color: 'var(--cp-brand)', detail: '', size: 160, tone: 'brand', warn: null, crit: null, note: '' },
+  { unit: '', color: 'var(--cp-brand)', detail: '', size: 146, tone: 'brand', warn: null, crit: null, note: '' },
 );
 
 // viewBox 固定 100×100，实际尺寸靠 width/height 缩放，线宽随之等比
@@ -106,7 +106,7 @@ const ariaText = computed(
 </script>
 
 <template>
-  <div class="gauge" :class="`t-${tone}`" role="img" :aria-label="ariaText" :title="note || undefined">
+  <div class="gauge" :style="{ '--gauge-size': `${size}px` }" :class="`t-${tone}`" role="img" :aria-label="ariaText" :title="note || undefined">
     <span class="gauge-halo" :style="`--halo: ${color}`" aria-hidden="true"></span>
     <svg :width="size" :height="size" viewBox="0 0 100 100" aria-hidden="true">
       <defs>
@@ -129,8 +129,8 @@ const ariaText = computed(
       />
     </svg>
     <div class="gauge-mid">
-      <div class="gauge-num">{{ display }}<span v-if="unit && numeric !== null" class="gauge-unit">{{ unit }}</span></div>
-      <div class="gauge-label">{{ label }}</div>
+      <div class="gauge-num" :class="{ words: numeric === null }">{{ display }}<span v-if="unit && numeric !== null" class="gauge-unit">{{ unit }}</span></div>
+      <div class="gauge-label" :title="label">{{ label }}</div>
     </div>
     <div class="gauge-detail">{{ detail || ' ' }}</div>
   </div>
@@ -138,7 +138,7 @@ const ariaText = computed(
 
 <style scoped>
 /* 圆心叠字：svg 与文字放在 grid 的同一格（'ring'），比 absolute + translate 少一处魔数 */
-.gauge { position: relative; display: grid; place-items: center; grid-template-areas: 'ring' 'detail'; min-width: 0; }
+.gauge { position: relative; display: grid; place-items: center; grid-template-areas: 'ring' 'detail'; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; container-type: inline-size; }
 .gauge > svg { grid-area: ring; flex-shrink: 0; max-width: 100%; height: auto; position: relative; z-index: 1; }
 .track { stroke: var(--cp-ring-track); }
 /* stroke 换色（越线那一刻）补 0.2s；dashoffset 由 rAF 逐帧给，不再叠一层 transition */
@@ -152,24 +152,25 @@ svg line.mark.crit { opacity: 0.8; }
    要紧档缓慢呼吸（只动 opacity，不碰尺寸，不触发重排）。 */
 /* 底光和 svg、圆心文字同占 'ring' 这一格（grid 同一格天然叠放），省掉 absolute + translate 那组魔数 */
 .gauge-halo {
-  grid-area: ring; width: 74%; aspect-ratio: 1; border-radius: 50%; z-index: 0;
+  grid-area: ring; width: min(74%, var(--gauge-size)); aspect-ratio: 1; border-radius: 50%; z-index: 0;
   background: radial-gradient(circle, color-mix(in srgb, var(--halo) 16%, transparent), transparent 68%);
   opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease);
 }
 .gauge.t-warn .gauge-halo { opacity: 0.9; }
 .gauge.t-err .gauge-halo { opacity: 0.9; animation: cp-breathe 2.6s var(--ease) infinite; }
 @keyframes cp-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-.gauge-mid { grid-area: ring; text-align: center; pointer-events: none; position: relative; z-index: 1; }
+.gauge-mid { grid-area: ring; min-width: 0; max-width: min(65%, calc(var(--gauge-size) * 0.65)); text-align: center; pointer-events: none; position: relative; z-index: 1; }
 /* 1Panel 的圆心读数：整数 22px/500，小数与 % 14px，指标名 13px */
-.gauge-num { font-size: 22px; font-weight: 500; line-height: 25px; color: var(--cp-text-strong); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.gauge-unit { font-size: 14px; color: var(--cp-text-strong); margin-left: 1px; }
-.gauge-label { font-size: 13px; color: var(--cp-text-dim); margin-top: 2px; transition: color var(--dur) var(--ease); }
+.gauge-num { font-size: clamp(15px, 14cqi, min(22px, calc(var(--gauge-size) * 0.16))); font-weight: 600; line-height: 1.3; white-space: nowrap; color: var(--cp-text-strong); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.gauge-num.words { font-size: clamp(12px, 12cqi, 17px); }
+.gauge-unit { font-size: 0.65em; color: var(--cp-text-strong); margin-left: 1px; }
+.gauge-label { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--cp-text-dim); margin-top: 2px; transition: color var(--dur) var(--ease); }
 /* 悬停只做颜色与底光，不做缩放：缩放会把同一个 grid 格里的 detail 一起推走，
    四个环一排时其中两个动、两个不动，比不动更难看。 */
 .gauge:hover .gauge-label { color: var(--cp-text); }
 .gauge:hover .gauge-halo { opacity: 1; }
 .gauge-detail {
   grid-area: detail; text-align: center; font-size: var(--fs-xs); color: var(--cp-text-mute);
-  width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  width: 100%; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
 }
 </style>
