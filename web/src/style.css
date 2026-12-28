@@ -5,16 +5,15 @@
 
 :root {
   --brand-strong: var(--cp-brand);
-  --gradient-brand: linear-gradient(135deg, #2059d2, #4c8ef1);
-  --cp-on-brand: #ffffff;
+  --cp-logo: #2059d2;
 
-  --radius-sm: 5px;
+  --radius-sm: 4px;
   --radius-md: var(--radius);
-  --radius: 7px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 20px;
-  --shadow-pop: 0 20px 60px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 12px 36px rgb(0 0 0 / 20%);
   /* 日志盒的内发丝线。原先两处各写 `rgba(255,255,255,0.03)`：暗色下是 barely-there
      的高光，亮色下白上叠白等于没有——同一个盒子换主题就少一条边。混 --cp-text 让它
      在两套主题下都是"比底色深/浅一点点"的同一种效果，两处也只剩这一个出处。 */
@@ -34,25 +33,26 @@
   --fs-sm: 13px;
   --fs-md: 14px;
   --fs-lg: 17px;
-  --fs-xl: 21px;
-  --fs-3xl: 34px;
+  --fs-xl: 24px;
+  --fs-3xl: 32px;
   /* 区块/工具卡标题的固定档：1Panel 的 .content-container__title 是 18px/400/26px，
-     它正好落在 --fs-lg(17) 与 --fs-xl(21) 之间，此前三个文件各写字面量 18px。 */
+     它正好落在 --fs-lg(17) 与 --fs-xl(24) 之间，此前三个文件各写字面量 18px。 */
   --fs-title: 18px;
   --lh-title: 26px;
 
   /* 等宽字体族：多处一直写 var(--font-mono, ui-monospace)，此前从未定义过，
      等于全站靠回退值，各浏览器落到不同的 mono 字体上（宽度不同 → 裁切位置也不同） */
+  --font-ui: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'HarmonyOS Sans SC', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
 
   /* 动效 */
   --dur-fast: 0.12s;
-  --dur: 0.2s;
-  --dur-page: 0.24s;
-  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur: 0.16s;
+  --dur-page: 0.2s;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --header-h: 60px;
-  --footer-h: 38px;
+  --footer-h: 36px;
   --menu-pad-x: 12px;
 
   /* ---------- 表格高度（唯一机制，见下文 --table-h） ---------- */
@@ -78,78 +78,67 @@
   }
 }
 
-/* 暗色（默认）。取值来自 1Panel v2 的 dark 灰阶（element-dark.scss）：页面 #2e313d，
-   卡片 #242633 —— 卡片比页面**更暗**，这与我们原来"卡片更亮"的层次正好相反，
-   但它配合 4px 圆角 + 0 0 4px 暗影才是那套观感；文字阶用它的 main-bg-1/2/4。 */
+/* 控件库的调色板在 theme.ts，首屏底色同时用于 theme-boot.js。 */
 html[data-theme='dark'] {
-  --cp-bg: #101722;
-  --cp-bg-1: #182230;
-  --cp-bg-2: #202d3e;
-  --cp-bg-soft: #202d3e;
-  --cp-elevated: #182230;
-  --cp-text: #ced8e7;
-  --cp-text-strong: #f1f5fc;
-  --cp-text-dim: #a6b5cb;
-  --cp-text-mute: #95a7bf;
-  --cp-border: #2b3a4e;
-  --cp-border-strong: #445670;
-  --cp-hover: #233349;
-  --cp-line: #2b3a4e;
-  --cp-scroll-thumb: #4a607d;
-  --cp-scroll-thumb-hover: #7890af;
-  --cp-code-bg: #0d1521;
-  --cp-code-text: #d8e6f8;
+  --cp-bg: #121417;
+  --cp-bg-1: #1b1e23;
+  --cp-bg-2: #24282f;
+  --cp-bg-soft: #24282f;
+  --cp-elevated: #1b1e23;
+  --cp-text: #c7cdd6;
+  --cp-text-strong: #f1f3f6;
+  --cp-text-dim: #a4aebb;
+  --cp-text-mute: #a4aebb;
+  --cp-border: #30353d;
+  --cp-border-strong: #464e59;
+  --cp-hover: #292e36;
+  --cp-line: #30353d;
+  --cp-scroll-thumb: #49525e;
+  --cp-scroll-thumb-hover: #76808e;
+  --cp-code-bg: #101216;
+  --cp-code-text: #dbe1ea;
   --cp-code-hl: rgba(245, 194, 111, 0.26);
   --cp-brand: #82b2ff;
   --cp-brand-soft: #97bfff;
-  --cp-on-brand: #101722;
-  --cp-brand-accent: #af9aff;
+  --cp-brand-accent: #62c4bf;
   --cp-ok: #61d4aa;
   --cp-warn: #f8c573;
   --cp-err: #ff9299;
-  --cp-node: #99d684;
-  --cp-python: #9bb2ff;
-  --cp-idle: #a6b5cb;
-  --cp-selected: #223b60;
-  --cp-ring-track: #2b3b51;
-  --shadow-card: 0 2px 5px rgb(0 0 0 / 10%);
-  --shadow-glow: 0 3px 10px rgb(39 99 200 / 22%);
+  --cp-idle: #a4aebb;
+  --cp-selected: #24354e;
+  --cp-ring-track: #333b46;
   color-scheme: dark;
 }
 
 html[data-theme='light'] {
-  --cp-bg: #f4f7fb;
+  --cp-bg: #f5f6f8;
   --cp-bg-1: #ffffff;
-  --cp-bg-2: #f6f8fc;
-  --cp-bg-soft: #f0f4fa;
+  --cp-bg-2: #f7f8fa;
+  --cp-bg-soft: #f0f2f5;
   --cp-elevated: #ffffff;
-  --cp-text: #394b64;
-  --cp-text-strong: #17243a;
-  --cp-text-dim: #566780;
-  --cp-text-mute: #5d6e85;
-  --cp-border: #e1e7f0;
-  --cp-border-strong: #cbd5e3;
-  --cp-hover: #edf4ff;
-  --cp-line: #e8edf5;
-  --cp-scroll-thumb: #bcc9db;
-  --cp-scroll-thumb-hover: #8195b1;
-  --cp-code-bg: #f5f8fd;
-  --cp-code-text: #273955;
+  --cp-text: #364152;
+  --cp-text-strong: #171d26;
+  --cp-text-dim: #596576;
+  --cp-text-mute: #596576;
+  --cp-border: #e0e4ea;
+  --cp-border-strong: #c8cfd9;
+  --cp-hover: #eef1f5;
+  --cp-line: #e6e9ee;
+  --cp-scroll-thumb: #c4cbd4;
+  --cp-scroll-thumb-hover: #8993a1;
+  --cp-code-bg: #f7f8fa;
+  --cp-code-text: #253142;
   --cp-code-hl: rgba(255, 214, 89, 0.55);
   --cp-brand: #2059d2;
   --cp-brand-soft: #285bc1;
-  --cp-brand-accent: #7047c6;
+  --cp-brand-accent: #097b78;
   --cp-ok: #087650;
   --cp-warn: #905505;
   --cp-err: #c23243;
-  --cp-node: #447821;
-  --cp-python: #3a5fd0;
-  --cp-idle: #5d6e85;
-  --cp-selected: #e6efff;
-  --cp-ring-track: #e9eff8;
-  --shadow-card: 0 2px 5px rgb(27 51 91 / 4%);
-  --shadow-glow: 0 3px 10px rgb(32 89 210 / 16%);
-  --shadow-pop: 0 16px 48px rgb(25 51 92 / 12%);
+  --cp-idle: #596576;
+  --cp-selected: #e8effe;
+  --cp-ring-track: #e6ebf2;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 7%);
   color-scheme: light;
 }
 
@@ -166,7 +155,9 @@ body {
   margin: 0;
   background: var(--cp-bg);
   color: var(--cp-text);
-  font-family: 'Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-family: var(--font-ui);
+  line-break: strict;
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-md);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -217,8 +208,10 @@ a:focus-visible,
   background: var(--cp-code-bg);
   color: var(--cp-code-text);
   font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  line-height: 1.55;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  line-break: auto;
+  tab-size: 4;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
   border: 1px solid var(--cp-border);
@@ -269,15 +262,14 @@ a:focus-visible,
 /* 状态点 */
 .dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   margin-right: var(--space-2);
   vertical-align: 1px;
 }
 .dot.ok {
   background: var(--cp-ok);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--cp-ok) 60%, transparent);
 }
 .dot.err {
   background: var(--cp-err);
@@ -304,7 +296,7 @@ a:focus-visible,
 .cell-lastrun { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cell-name {
   font-size: var(--fs-sm);
-  font-weight: 550;
+  font-weight: 500;
   color: var(--cp-text);
   text-align: left;
   padding: 0 !important;
@@ -335,13 +327,11 @@ button.cell-name > .n-button__content {
 }
 .cell-sub { font-size: var(--fs-2xs); color: var(--cp-text-mute); min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vchip {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--fs-xs); line-height: 18px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px var(--space-2); border-radius: var(--radius-sm); font-size: var(--fs-xs); line-height: 18px;
   background: var(--cp-hover); color: var(--cp-text-dim);
   min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.vchip.node { background: color-mix(in srgb, var(--cp-node) 14%, transparent); color: var(--cp-node); }
-.vchip.python { background: color-mix(in srgb, var(--cp-python) 14%, transparent); color: var(--cp-python); }
 .st {
   display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs);
   min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -366,8 +356,8 @@ button.cell-name > .n-button__content {
    创建，scoped 样式落不到它们身上，只能放全局。 */
 .cp-row-click { cursor: pointer; }
 .json-chip {
-  display: inline-flex; align-items: center; padding: 1px 7px; cursor: pointer;
-  border: 1px dashed var(--cp-border, rgba(128, 128, 128, 0.3)); border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; padding: 2px 8px; cursor: pointer;
+  border: 1px dashed var(--cp-border, rgba(128, 128, 128, 0.3)); border-radius: var(--radius-sm);
   background: transparent; color: var(--cp-text-dim);
   font-family: var(--font-mono); font-size: var(--fs-2xs);
   min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -382,40 +372,21 @@ button.cell-name > .n-button__content {
 }
 .n-data-table-tr.row-active > .n-data-table-td { background: var(--cp-selected) !important; }
 
-/* 区块标题：全站统一（表格分组、卡片头、设置区块）。
-   前面的竖条是 1Panel 那种分区标记，让"这是一节"在扫读时一眼成立。 */
+/* 区块标题与正文共用左边线。 */
 .section-title {
   display: inline-flex;
-  max-width: 100%;
-  overflow-wrap: anywhere;
   align-items: center;
-  gap: 9px;
   min-width: 0;
-  /* 1Panel 的 card-with-header：16px / 500，竖条 4×14px 圆角 10px，与文字间隔 9px */
+  max-width: 100%;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
   font-size: 16px;
+  line-height: 24px;
   font-weight: 600;
   color: var(--cp-text-strong);
 }
-.section-title::before {
-  content: '';
-  flex-shrink: 0;
-  /* 竖条用主色本身（--cp-brand），不是淡色档 —— header-span::before 就是 $primary-color */
-  width: 4px;
-  height: 14px;
-  border-radius: 10px;
-  background: var(--cp-brand);
-}
 .section-title > .n-icon { flex-shrink: 0; }
 
-/* ---------- 眉标（eyebrow）：区块/卡片之上的小号分类标签，强化层级 ----------
-   与 .section-title（带竖条的主标题）配合使用：眉标是"分类"（主机信息 / 应用实例 /
-   系统服务 / 实时告警），竖条标题是"本节"。原型 dashboard-redesign.html 的 .page-eyebrow。 */
-
-/* ---------- 主卡 / 危险卡：品牌色描边 + 极淡顶光，用于"这一屏的关键信息"层级区分 ----------
-   只动描边与阴影，不碰 naive 卡片的圆角与内边距。原型 .card.primary / .metric.danger 同口径。
-   右侧信息区（系统信息 / 应用 / 服务健康 / 最近告警）挂主卡，与服务健康异常时叠加危险卡。
-   选择器写成 `.n-card.x` 两档（0,2,0），压过 naive 给卡片根节点的 `border-color`（0,1,0）。 */
-.n-card:not(.n-modal) { box-shadow: var(--shadow-card); }
 .n-card > .n-card__content,
 .n-card > .n-card-header .n-card-header__main,
 .n-drawer .n-drawer-header__main,
@@ -424,8 +395,13 @@ button.cell-name > .n-button__content {
   overflow-wrap: anywhere;
 }
 .n-card .n-card-header__extra { max-width: 100%; }
-.n-data-table .n-data-table-th { color: var(--cp-text-dim); }
+.n-data-table .n-data-table-th { color: var(--cp-text-dim); font-size: var(--fs-sm); }
 .n-data-table .n-data-table-td { font-variant-numeric: tabular-nums; }
+.n-data-table tr:has(.n-checkbox--inside-table[aria-checked="true"]) > td.n-data-table-td {
+  background: var(--cp-selected);
+}
+.n-data-table .row-active > td:first-child { box-shadow: inset 3px 0 var(--cp-brand); }
+.n-data-table tr:focus-within > td { border-bottom-color: var(--cp-brand); }
 .n-alert .n-alert-body, .n-dialog .n-dialog__content, .n-message .n-message__content,
 .n-popconfirm .n-popconfirm__body, .cp-help { overflow-wrap: anywhere; min-width: 0; }
 .n-message-container .n-message { max-width: calc(100vw - 24px); }
@@ -436,25 +412,24 @@ button.cell-name > .n-button__content {
   outline: 2px solid var(--cp-brand);
   outline-offset: 2px;
 }
-/* 危险卡必须写在主卡之后：两者同特异度，靠先后决胜，服务健康异常时红描边要盖过品牌描边 */
-.n-card.cp-card-danger {
-  border-color: color-mix(in srgb, var(--cp-err) 42%, transparent);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--cp-err) 12%, transparent);
-}
-/* 卡片头里"眉标 + 竖条标题"的纵向叠放：眉标一行、标题一行，不被 NCard 的 header flex 压扁 */
+.n-card.cp-card-danger { border-color: color-mix(in srgb, var(--cp-err) 42%, var(--cp-border)); }
 .cp-card-head { display: flex; flex-direction: column; min-width: 0; }
 
-/* 指标读数芯片（监控条的 上行/下行/总发送/总接收）：1Panel 用的是 el-tag light primary ——
-   淡蓝底 + 蓝描边 + 标签与数值同色，靠 32px 高度和 4px 圆角成形状。 */
+/* 统计摘要只强调数值，异常状态由所在页面标注。 */
 .cp-chip {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
   max-width: 100%;
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  min-height: 26px; padding: 2px 9px; border-radius: var(--radius);
-  background: color-mix(in srgb, var(--cp-brand) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cp-brand) 20%, transparent);
-  font-size: var(--fs-xs); color: var(--cp-brand); overflow-wrap: anywhere;
+  gap: var(--space-2);
+  padding: 4px 8px;
+  background: var(--cp-bg-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--cp-text-dim);
+  overflow-wrap: anywhere;
 }
-.cp-chip b { font-weight: 600; color: var(--cp-brand); font-variant-numeric: tabular-nums; }
+.cp-chip b { font-weight: 600; color: var(--cp-text-strong); font-variant-numeric: tabular-nums; }
 /* 段选（流量 / 磁盘 IO 这类二选一视图）：靠背景区分选中项，不用边框，避免和卡片描边打架 */
 .cp-seg {
   display: inline-flex; padding: 2px; gap: 2px;
@@ -463,21 +438,22 @@ button.cell-name > .n-button__content {
 .cp-seg > button {
   border: 0; background: transparent; cursor: pointer; font: inherit;
   font-size: var(--fs-xs); color: var(--cp-text-dim);
-  padding: 3px var(--space-3); border-radius: var(--radius-sm);
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  min-height: 28px; padding: 4px var(--space-3); border-radius: 6px;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .cp-seg > button:hover { color: var(--cp-text); }
 .cp-seg > button[aria-pressed='true'] {
-  background: var(--cp-brand); color: var(--cp-on-brand); font-weight: 550;
+  background: var(--cp-bg-1); color: var(--cp-brand); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--cp-border);
 }
 
 /* ---------- 表格：行内操作按钮的可点面积 ---------- */
-/* naive 的 tiny 按钮高 22px，触屏按不准；表格单元格里统一到 26px（flex 居中，
+/* naive 的 tiny 按钮高 22px，触屏按不准；表格单元格里统一到 28px（flex 居中，
    不会把文字挤到顶部）。只作用于 td 内，不动分页器与工具条的原有尺寸。 */
-.n-data-table-td .n-button { min-height: 26px; }
+.n-data-table-td .n-button { min-height: 28px; }
 /* 纯图标按钮补上可点宽度，配合 aria-label（见各页）才有可用的触控目标 */
 .n-data-table-td .n-button--icon-only,
-.n-data-table-td .n-button-circle { min-width: 26px; }
+.n-data-table-td .n-button-circle { min-width: 28px; }
 
 /* ---------- 表格高度：变量名全站只有一个 --table-h ---------- */
 /* 消费方永远写 :max-height="'var(--table-h)'"，生产方有两种，按可用性覆盖，不各算各的：
@@ -516,31 +492,11 @@ button.cell-name > .n-button__content {
 }
 .cp-rise {
   animation: cp-rise var(--dur) var(--ease) both;
-  animation-delay: calc(var(--i, 0) * 40ms);
+  animation-delay: calc(min(var(--i, 0), 5) * 40ms);
 }
 
-/* 骨架微光：用于自检/统计等首次加载占位 */
-@keyframes cp-shimmer {
-  from { background-position: -180% 0; }
-  to { background-position: 180% 0; }
-}
-.cp-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--cp-bg-2) 25%,
-    var(--cp-hover) 37%,
-    var(--cp-bg-2) 63%
-  );
-  background-size: 300% 100%;
-  animation: cp-shimmer 1.4s linear infinite;
-}
-
-/* 数值变化时的轻微强调（配合 key 变更触发） */
-@keyframes cp-pop {
-  0% { transform: scale(0.96); opacity: 0.4; }
-  100% { transform: none; opacity: 1; }
-}
-.cp-pop { animation: cp-pop var(--dur) var(--ease); }
+/* 保持占位尺寸，等首批数据到达后再显示内容。 */
+.cp-shimmer.n-skeleton { background: var(--cp-bg-soft); animation: none; }
 
 /* 交互反馈：可点击元素统一压缩反馈，不做位移以免触发布局抖动 */
 .cp-press:active { transform: scale(0.98); }
@@ -606,13 +562,15 @@ html.cp-vt *::after {
   .n-pagination-item { min-width: 44px; }
   /* 输入框的可见高度由内层元素撑，外层已经 44，内层只补到文字居中 */
   .n-input__input-el { min-height: 28px; }
-  /* 清除按钮是唯一"只能靠外扩命中区"的：它缩在输入框后缀里，14x14，
-     放大自己会把图标画胖，而它四周没有兄弟控件，外扩 26px 不会抢走别人的点击。 */
-  .n-base-clear { position: relative; }
-  .n-base-clear::before {
+  /* 事件绑在内部清除按钮上。给文字留出可点选的空间，外层占位符不拦截输入。 */
+  .n-input__suffix .n-base-clear { margin-left: 20px; }
+  .n-base-clear__clear::before {
     content: "";
     position: absolute;
-    inset: -13px;
+    top: calc(50% - 22px);
+    right: -8px;
+    width: 44px;
+    height: 44px;
   }
   /* 开关轨道实测 18px 高：放大自己会把轨道画胖，而 naive 在 .n-switch 根节点上没用
      ::before（实测 content:none、position:static），所以只外扩命中区、视觉尺寸不变。
@@ -664,8 +622,9 @@ html.cp-vt *::after {
 
 /* 控件内容与触控区域一起居中；左侧标签在窄屏上单独占一行。 */
 @media (max-width: 900px) {
-  .n-input:not(.n-input--textarea) .n-input__input-el,
-  .n-base-selection.n-base-selection .n-base-selection-label { min-height: 42px; }
+  .n-input:not(.n-input--textarea) .n-input__input-el { min-height: 42px; }
+  .n-base-selection.n-base-selection .n-base-selection-label,
+  .n-base-selection.n-base-selection .n-base-selection-tags { min-height: 44px; }
   .n-button:has(> .n-button__icon):not(:has(.n-button__content)) { min-width: 44px; }
   .n-modal .n-base-close, .n-drawer .n-base-close { min-width: 36px; min-height: 36px; }
 }
@@ -680,15 +639,15 @@ html.cp-vt *::after {
     width: auto !important;
     text-align: left;
     min-height: 0;
-    padding: 0 0 7px;
+    padding: 0 0 8px;
     font-size: var(--fs-sm);
     font-weight: 500;
   }
   .n-form-item .n-form-item-feedback-wrapper:empty { min-height: 12px; }
   .n-form-item-blank > .n-switch:only-child { margin-inline: 6px; }
   .n-card.n-card, .n-drawer .n-drawer-content {
-    --n-padding-left: 14px !important;
-    --n-padding-right: 14px !important;
+    --n-padding-left: var(--space-3) !important;
+    --n-padding-right: var(--space-3) !important;
   }
   .n-card.n-modal { margin-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom)); }
   .n-card.n-modal > .n-card-header { flex-wrap: nowrap; gap: 8px; }
@@ -708,7 +667,7 @@ html.cp-vt *::after {
    页面侧只需要再补自己的 --chrome-extra（工具条/卡片内边距），不用再算 100vh。 */
 @media (max-width: 900px) {
   :root {
-    --page-pad: 18px;
+    --page-pad: 16px;
     --header-h: 56px;
     --footer-h: 0px;
     --chrome-head: 128px;
@@ -761,13 +720,21 @@ html.cp-vt *::after {
   font-size: var(--fs-xs);
   color: var(--cp-text-mute);
   line-height: 1.6;
-  margin-top: 2px;
+  margin-top: var(--space-1);
 }
 /* 说明句的"这是一件坏事"档：读取失败/降级说明用它，普通操作指引仍用 .cp-help */
 .cp-help-warn { color: var(--cp-warn); }
 .cp-card-gap { margin-top: var(--space-4); }
+.cp-context {
+  margin: 0 0 var(--space-3);
+  color: var(--cp-text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.cp-context .mono { font-size: var(--fs-xs); }
 /* 图表卡标题不带竖条（.monitor-toolbar--card .title 实测 16px/500） */
-.cp-chart-title { font-size: 16px; font-weight: 500; color: var(--cp-text-strong); }
+.cp-chart-title { font-size: 16px; font-weight: 600; color: var(--cp-text-strong); }
 /* 设置页内容列：桌面约 50%（1Panel :md=15 :lg=12），窄屏放回全宽。
    断点从 640 提到 900：641~900px 这段减去侧栏后 50% 只剩 320~450px，
    表单项标签会竖着换行，比直接全宽更难读。 */
@@ -776,10 +743,10 @@ html.cp-vt *::after {
   .cp-set-form { max-width: 100%; }
 }
 .cp-divider { margin-top: 20px; border-top: 1px solid var(--cp-border); }
-/* 表格操作列（1Panel FuTableOperationActions）：文字按钮 + 5px gap，前 2 个平铺其余收进「更多」。
+/* 表格操作列（1Panel FuTableOperationActions）：文字按钮 + 8px gap，前 2 个平铺其余收进「更多」。
    全局而非组件内 scoped：行内需要 <a> 下载、loading、Popconfirm 的页面用不了那个组件，
    但版式必须一致，所以形态做成公共类由 h(NButton) 直接挂。 */
-.cp-ops { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; }
+.cp-ops { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 /* 挂在 td 上（Databases / RedisKeyPanel 的操作列用 className 而不是包 .cp-ops，
    行点击屏蔽还要靠它当锚点）：这一格的单个文字按钮要和 .cp-ops 一样居中。 */
 .row-ops { text-align: center; }

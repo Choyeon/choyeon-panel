@@ -36,11 +36,11 @@ export function useTweenNumber(
         shown.value = null;
         return;
       }
-      // 首帧从 0 爬就是入场那一下的「读数生成」，之后每轮只补变化量。
-      const from = shown.value ?? 0;
+      // 首个有效样本（含断采恢复）没有前值，直接呈现，避免先显示虚假的低读数。
+      const from = shown.value;
       // 后台标签页一帧都不排（浏览器直接停掉 rAF），这里不夹平就会留下「读数已经到货、
       // 环还停在 0」的仪表——正是这个补间要消灭的那种自相矛盾。
-      if (prefersReducedMotion() || document.hidden || dur <= 0 || Math.abs(to - from) < 0.02) {
+      if (from == null || prefersReducedMotion() || document.hidden || dur <= 0 || Math.abs(to - from) < 0.02) {
         shown.value = to;
         return;
       }

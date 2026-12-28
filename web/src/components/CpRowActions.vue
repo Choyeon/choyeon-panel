@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 1Panel 表格操作列（FuTableOperationActions）等价物：文字按钮 + 5px gap、
+ * 1Panel 表格操作列（FuTableOperationActions）等价物：文字按钮 + 8px gap、
  * 前 ellipsis 个平铺、其余收进「更多」。它**不画竖向分隔线**，现版就是纯 gap。
  */
 import { computed } from 'vue';

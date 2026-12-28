@@ -12,7 +12,7 @@ import EmptyBox from './EmptyBox.vue';
  * string 改值、hash/list/set/zset 按条目增删、TTL 单独编辑。
  * 每次写成功后让父级重拉一次详情，TTL/内存/长度这些派生值才不会是旧的。
  */
-const props = defineProps<{ detail: any }>();
+const props = defineProps<{ detail: any; reading?: boolean }>();
 // 只读账号看 key 的内容，但改值/增删条目/改 TTL/删 key 在服务端一律拦 403，这里不摆入口。
 const isAdmin = computed(() => getRole() === 'admin');
 const emit = defineEmits<{ refresh: []; deleted: [k: string] }>();
@@ -21,17 +21,24 @@ const editing = ref(false);
 const draft = ref('');
 const busy = ref(false);
 const ttlDraft = ref('');
+const ttlSeconds = computed(() => {
+  // Number('') 等于 0，键盘回车也要先验证。0 会立即删除键。
+  const raw = ttlDraft.value.trim();
+  if (!/^(?:-1|\d+)$/.test(raw)) return null;
+  const seconds = Number(raw);
+  return Number.isSafeInteger(seconds) ? seconds : null;
+});
 const addForm = ref({ field: '', value: '', score: '' });
 const editField = ref('');
 const editValue = ref('');
 
 const type = computed(() => String(props.detail?.type || ''));
 const isMember = computed(() => ['hash', 'list', 'set', 'zset'].includes(type.value));
-const editIco = icon('PencilOutline', 14);
-const saveIco = icon('SaveOutline', 14);
-const addIco = icon('AddOutline', 14);
-const trashIco = icon('TrashOutline', 14);
-const refreshIco = icon('RefreshOutline', 14);
+const editIco = icon('PencilOutline', 16);
+const saveIco = icon('SaveOutline', 16);
+const addIco = icon('AddOutline', 16);
+const trashIco = icon('TrashOutline', 16);
+const refreshIco = icon('RefreshOutline', 16);
 
 // 只有没截断的 string 才尝试按 JSON 解析成树：截断后的文本必然解析失败
 const parsed = computed(() => {
@@ -150,6 +157,7 @@ async function act(fn: () => Promise<any>, ok: string | ((r: any) => string)) {
   // 连点「新增条目」会往 list 里塞两条相同值，而 Redis 的 list 没有"撤销上一条"，
   // 用户只能看见多出来的一行不知道是谁写的。
   if (busy.value) return false;
+  if (props.reading) return false;
   busy.value = true;
   try {
     const r = await fn();
@@ -198,25 +206,30 @@ async function addMember() {
     addForm.value = { field: '', value: '', score: '' };
   }
 }
-async function saveTtl() {
-  const t = Number(ttlDraft.value.trim());
-  if (!Number.isInteger(t) || t < -1) return msg.error('TTL 需为整数秒，-1 表示不过期');
-  await act(() => api.redisTtl(props.detail.key, t), t === -1 ? '已设为不过期' : `已设置为 ${t}s 后过期`);
+async function saveTtl(confirmExpiry = false) {
+  const t = ttlSeconds.value;
+  if (t === null || (t === 0) !== confirmExpiry) return;
+  const saved = await act(async () => {
+    const result = await api.redisTtl(props.detail.key, t);
+    if (result.applied === false) throw new Error('过期时间未更改，请重新读取该键。');
+  }, t === 0 ? '键已立即过期' : t === -1 ? '已设为不过期' : `已设置为 ${t} 秒后过期`);
+  if (saved) ttlDraft.value = '';
 }
 </script>
 
 <template>
-  <NCard size="small" class="rk-detail" :title="detail.key">
+  <NCard size="small" class="rk-detail" :aria-busy="reading || busy">
+    <template #header><span class="rk-name">{{ detail.key }}</span></template>
     <template #header-extra>
-      <NSpace :size="6" align="center">
-        <NTag size="tiny" :bordered="false" type="warning">{{ detail.type }}</NTag>
-        <NTag size="tiny" :bordered="false">{{ detail.ttl === -1 ? '永不过期' : (detail.ttl === -2 || detail.ttl == null ? '—' : `${detail.ttl}s 剩余`) }}</NTag>
-        <NTag size="tiny" :bordered="false">{{ detail.mem == null ? '—' : `${detail.mem} B` }}</NTag>
-        <NButton size="tiny" text :loading="busy" :disabled="busy" title="重新读取该 key" aria-label="重新读取该 key" :icon="refreshIco" @click="emit('refresh')" />
-      </NSpace>
+      <div class="rk-meta">
+        <NTag size="small" :bordered="false">{{ detail.type }}</NTag>
+        <span>{{ detail.ttl === -1 ? '永不过期' : (detail.ttl === -2 || detail.ttl == null ? '剩余时间未知' : `剩余 ${detail.ttl} 秒`) }}</span>
+        <span>{{ detail.mem == null ? '内存未知' : `${detail.mem} B` }}</span>
+        <NButton size="small" tertiary :loading="reading" :disabled="busy || reading" aria-label="重新读取该 key" :icon="refreshIco" @click="emit('refresh')">刷新</NButton>
+      </div>
     </template>
 
-    <NSpace vertical :size="10">
+    <NSpace vertical :size="12">
       <NText v-if="truncNote" depth="3" style="font-size: var(--fs-xs)">{{ truncNote }}</NText>
       <NText v-else-if="lossy" depth="3" style="font-size: var(--fs-xs)">该值是二进制/非 UTF-8 内容，页面显示的文本已含替换符、不等于原值，因此不开放编辑：保存会把这份文本当成新值写回，原数据不可恢复</NText>
 
@@ -266,19 +279,27 @@ async function saveTtl() {
       <div v-if="isAdmin" class="ttl-row">
         <NText depth="3" class="ttl-label">过期时间</NText>
         <NInput
-          v-model:value="ttlDraft" size="tiny" style="width: 128px; max-width: 100%"
-          :placeholder="detail.ttl === -1 ? '秒数，如 3600' : `当前 ${detail.ttl}s`"
+          v-model:value="ttlDraft" size="small" class="ttl-input" :disabled="reading || busy"
+          placeholder="秒数，如 3600"
           :input-props="{ class: 'mono', 'aria-label': 'TTL 秒数' }"
-          @keyup.enter="saveTtl"
+          @keyup.enter="saveTtl()"
         />
-        <NButton size="tiny" tertiary :loading="busy" :disabled="ttlDraft.trim() === ''" @click="saveTtl">应用</NButton>
-        <NText depth="3" style="font-size: var(--fs-2xs)">-1 ＝ 不过期</NText>
+        <NPopconfirm v-if="ttlSeconds === 0" positive-text="确认立即过期" @positive-click="saveTtl(true)">
+          <template #trigger>
+            <NButton size="small" type="error" :loading="busy" :disabled="busy || reading">立即过期</NButton>
+          </template>
+          设为 0 秒将立即删除该键，无法恢复。确认继续吗？
+        </NPopconfirm>
+        <NButton v-else size="small" tertiary :loading="busy" :disabled="busy || reading || ttlSeconds === null" @click="saveTtl()">应用</NButton>
+        <span class="ttl-help" :class="{ 'cp-help-warn': ttlDraft.trim() && (ttlSeconds === null || ttlSeconds === 0) }" role="status">
+          {{ ttlSeconds === 0 ? '0 秒会立即删除该键。' : ttlDraft.trim() && ttlSeconds === null ? '请输入整数秒，最小值为 -1。' : '-1 表示永不过期' }}
+        </span>
       </div>
 
       <NSpace v-if="isAdmin" justify="end">
         <NPopconfirm @positive-click="emit('deleted', detail.key)">
           <template #trigger>
-            <NButton size="tiny" tertiary type="error" :icon="trashIco">删除此 key</NButton>
+            <NButton size="small" tertiary type="error" :disabled="busy || reading" :icon="trashIco">删除此 key</NButton>
           </template>
           UNLINK {{ detail.key }}？不可恢复。
         </NPopconfirm>
@@ -288,11 +309,14 @@ async function saveTtl() {
 </template>
 
 <style scoped>
-/* 卡片标题就是 redis key 本体，动辄上百字符：naive 的 header 不收缩时会把末字裁半截，
-   这里给标题 ellipsis（完整 key 在 title 浮层里），并让右侧标签区固定不被挤扁。 */
-.rk-detail :deep(.n-card-header) { flex-wrap: wrap; }
-.rk-detail :deep(.n-card-header__main) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rk-detail :deep(.n-card-header__extra) { flex-shrink: 0; max-width: 100%; }
+.rk-detail :deep(.n-card-header) { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.rk-detail :deep(.n-card-header__main) { min-width: 0; flex: auto; }
+.rk-name { display: block; font: 600 var(--fs-md)/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.rk-meta {
+  width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  color: var(--cp-text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+}
+.rk-meta .n-button { margin-left: auto; }
 .mono-pre {
   margin: 0; padding: var(--space-3); max-height: 300px; overflow: auto;
   background: var(--cp-bg-soft);
@@ -306,5 +330,8 @@ async function saveTtl() {
   padding-top: var(--space-2); border-top: 1px solid var(--cp-border, rgba(128, 128, 128, 0.14));
 }
 .ttl-label { font-size: var(--fs-xs); min-width: 4em; }
+.ttl-input { flex: 1 1 112px; min-width: 0; max-width: 160px; }
+.ttl-help { font-size: var(--fs-xs); }
+.ttl-help:not(.cp-help-warn) { color: var(--cp-text-dim); }
 </style>
 

@@ -28,8 +28,8 @@ test('剪贴板存绝对路径，且只在页面内存活', () => {
 });
 
 test('复制 / 剪切 / 粘贴三颗按钮的启用条件绑死在选中项与忙态上', () => {
-  assert.match(tpl, /:disabled="!checkedKeys\.length \|\| !!busyOp"\s*\n\s*:icon="icon\('CopyOutline', 14\)" @click="setClip\('copy'\)"/);
-  assert.match(tpl, /:disabled="!checkedKeys\.length \|\| !!busyOp"\s*\n\s*:icon="icon\('CutOutline', 14\)" @click="setClip\('move'\)"/);
+  assert.match(tpl, /:disabled="!checkedKeys\.length \|\| !!busyOp"\s*\n\s*:icon="icon\('CopyOutline', 16\)" @click="setClip\('copy'\)"/);
+  assert.match(tpl, /:disabled="!checkedKeys\.length \|\| !!busyOp"\s*\n\s*:icon="icon\('CutOutline', 16\)" @click="setClip\('move'\)"/);
   assert.match(tpl, /v-if="clip"[\s\S]{0,200}@click="pasteClip"/, '粘贴只在剪贴板非空时出现，免得点一颗注定报错的按钮');
   assert.match(tpl, /:loading="busyOp === 'paste'" :disabled="!!busyOp"/,
     '粘贴中途必须锁住：复制/剪切这时改的是剪贴板内容，而按钮已经按下去了');

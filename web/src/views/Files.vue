@@ -477,22 +477,22 @@ function onChecked(keys: Array<string | number>) {
   <div>
     <PageHeader title="文件管理" :sub="path">
       <template #actions>
-        <NButton size="small" tertiary :icon="icon('RefreshOutline', 14)" @click="load()">刷新</NButton>
+        <NButton size="small" tertiary :icon="icon('RefreshOutline', 16)" @click="load()">刷新</NButton>
         <NButton
           size="small" tertiary :disabled="!!busyOp || !checkedKeys.length" :loading="busyOp === 'archive'"
-          :icon="icon('CubeOutline', 14)" @click="pack"
+          :icon="icon('CubeOutline', 16)" @click="pack"
         >
           打包选中{{ checkedKeys.length ? `（${checkedKeys.length}）` : '' }}
         </NButton>
         <NButton
           size="small" tertiary :disabled="!checkedKeys.length || !!busyOp"
-          :icon="icon('CopyOutline', 14)" @click="setClip('copy')"
+          :icon="icon('CopyOutline', 16)" @click="setClip('copy')"
         >
           复制选中{{ checkedKeys.length ? `（${checkedKeys.length}）` : '' }}
         </NButton>
         <NButton
           size="small" tertiary :disabled="!checkedKeys.length || !!busyOp"
-          :icon="icon('CutOutline', 14)" @click="setClip('move')"
+          :icon="icon('CutOutline', 16)" @click="setClip('move')"
         >
           剪切选中{{ checkedKeys.length ? `（${checkedKeys.length}）` : '' }}
         </NButton>
@@ -500,11 +500,11 @@ function onChecked(keys: Array<string | number>) {
           v-if="clip"
           size="small" type="primary" :loading="busyOp === 'paste'" :disabled="!!busyOp"
           :title="`把 ${clipCount} 项${clipVerb}到 ${path}`"
-          :icon="icon('ClipboardOutline', 14)" @click="pasteClip"
+          :icon="icon('ClipboardOutline', 16)" @click="pasteClip"
         >
           粘贴到当前目录（{{ clipCount }}）
         </NButton>
-        <NButton size="small" type="primary" :loading="uploading" :disabled="uploading" :icon="icon('CloudUploadOutline', 14)" @click="pickFiles">
+        <NButton size="small" type="primary" :loading="uploading" :disabled="uploading" :icon="icon('CloudUploadOutline', 16)" @click="pickFiles">
           {{ uploadHint || '上传文件' }}
         </NButton>
       </template>
@@ -529,13 +529,13 @@ function onChecked(keys: Array<string | number>) {
           <NInput v-model:value="newFolder" :input-props="{ 'aria-label': '新文件夹名称' }" placeholder="新文件夹名称" style="width: 220px; max-width: 100%" size="small" @keyup.enter="mkdir">
             <template #prefix><NIcon :component="icons.FolderOutline" /></template>
           </NInput>
-          <NButton size="small" :loading="busyOp === 'mkdir'" :disabled="!!busyOp" :icon="icon('AddOutline', 14)" @click="mkdir">新建目录</NButton>
+          <NButton size="small" :loading="busyOp === 'mkdir'" :disabled="!!busyOp" :icon="icon('AddOutline', 16)" @click="mkdir">新建目录</NButton>
         </div>
       </NSpace>
     </NCard>
 
     <NText depth="3" class="cp-break" style="font-size: var(--fs-xs); display: block; margin-bottom: var(--space-3)">
-      可访问范围：{{ quick.join('、') || '（未配置 CP_FILE_ROOTS）' }}。点击文件名直接在线编辑；勾选多项可打包成 tar.gz，也可复制/剪切后到别的目录粘贴（剪贴板只在本页有效）。
+      可访问范围：{{ quick.join('、') || '（未配置 CP_FILE_ROOTS）' }}。点击文件名可在线编辑。勾选后可打包为 tar.gz、复制或剪切到其他目录。剪贴板仅在本页有效。
       当前 {{ entryCount }} 项{{ truncated ? `（条目过多，按名称只列出前 ${data?.maxEntries ?? entries.length} 项，进子目录缩小范围）` : '' }}。
     </NText>
 
@@ -557,7 +557,7 @@ function onChecked(keys: Array<string | number>) {
         <NInput v-model:value="editContent" type="textarea" :autosize="{ minRows: 16, maxRows: 28 }" :input-props="{ class: 'mono', 'aria-label': '文件内容', style: 'font-size: var(--fs-sm)' }" />
         <NSpace justify="end">
           <NButton tertiary @click="editing = false">取消</NButton>
-          <NButton type="primary" class="cp-press" :loading="savingEdit" :disabled="savingEdit" :icon="icon('SaveOutline', 14)" @click="saveEdit">保存</NButton>
+          <NButton type="primary" class="cp-press" :loading="savingEdit" :disabled="savingEdit" :icon="icon('SaveOutline', 16)" @click="saveEdit">保存</NButton>
         </NSpace>
       </NSpace>
     </NModal>
@@ -567,7 +567,7 @@ function onChecked(keys: Array<string | number>) {
         <NInput v-model:value="renameTo" placeholder="新名称" :input-props="{ 'aria-label': '新文件名称' }" @keyup.enter="confirmRename" />
         <NSpace justify="end">
           <NButton tertiary @click="showRename = false">取消</NButton>
-          <NButton type="primary" class="cp-press" :loading="busyOp === 'rename'" :disabled="!!busyOp" :icon="icon('SaveOutline', 14)" @click="confirmRename">确定</NButton>
+          <NButton type="primary" class="cp-press" :loading="busyOp === 'rename'" :disabled="!!busyOp" :icon="icon('SaveOutline', 16)" @click="confirmRename">确定</NButton>
         </NSpace>
       </NSpace>
     </NModal>
@@ -603,7 +603,7 @@ function onChecked(keys: Array<string | number>) {
         </div>
         <NSpace justify="end">
           <NButton tertiary @click="showPerm = false">取消</NButton>
-          <NButton type="primary" class="cp-press" :loading="busyOp === 'perm'" :disabled="!!busyOp" :icon="icon('SaveOutline', 14)" @click="confirmPerm">保存</NButton>
+          <NButton type="primary" class="cp-press" :loading="busyOp === 'perm'" :disabled="!!busyOp" :icon="icon('SaveOutline', 16)" @click="confirmPerm">保存</NButton>
         </NSpace>
       </NSpace>
     </NModal>
@@ -620,8 +620,19 @@ function onChecked(keys: Array<string | number>) {
   max-width: 100%;
 }
 .path-toolbar { justify-content: space-between; }
-.file-path { min-width: 0; max-width: 100%; overflow-x: auto; }
-.file-roots :deep(.n-button) { max-width: 100%; height: auto; padding-block: 5px; }
+.file-path {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--cp-bg-soft);
+  font-family: var(--font-mono);
+  scroll-padding-inline: 8px;
+}
+.file-path :deep(.n-button) { font-family: inherit; }
+.mkdir-row { border-top: 1px solid var(--cp-line); padding-top: var(--space-3); }
+.file-roots :deep(.n-button) { max-width: 100%; height: auto; padding-block: 4px; }
 .file-roots :deep(.n-button__content) { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
 @media (max-width: 640px) {
   .mkdir-row :deep(.n-input) { flex: 1 1 120px; min-width: 0; }

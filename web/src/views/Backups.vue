@@ -84,15 +84,14 @@ void loadApps().catch(() => undefined);
 // 不刷新就只会停在用户上一次点刷新的那一刻。
 const {
   data: tgData, error: tgError, loading: tgLoading, refreshing: tgRefreshing,
-  refresh: refreshTg, load: loadTg,
+  refresh: refreshTg,
 } = useCachedFetch<any[]>({
   key: () => 'backups:targets',
   loader: () => api.cloudTargets(),
   maxAge: 15000,
+  immediate: isAdmin,
 });
 watch(tgError, (e) => { if (e) msg.error(`异地目标列表获取失败：${(e as Error).message || String(e)}`); });
-// viewer 调这个接口只会拿到 403，所以一次都不发
-if (isAdmin) void loadTg().catch(() => undefined);
 
 const rows = computed<any[]>(() => data.value ?? []);
 const apps = computed<any[]>(() => appsData.value ?? []);
@@ -207,7 +206,7 @@ const columns: any[] = [
     render: (r: any) =>
       h('div', { class: 'cell-main' }, [
         h('span', { class: 'cell-ico' }, [
-          h(NIcon, { component: icons[KIND_ICON[r.kind] || 'FolderOutline'], size: 18, color: r.kind === 'pg' ? 'var(--cp-brand-soft)' : 'var(--cp-node)' }),
+          h(NIcon, { component: icons[KIND_ICON[r.kind] || 'FolderOutline'], size: 16, color: 'var(--cp-text-dim)' }),
         ]),
         h('div', { class: 'cell-txt' }, [
           h('span', { class: 'cell-name', title: r.kind === 'sqlite' ? sqliteTargetName(r.target) : r.target }, r.kind === 'sqlite' ? sqliteTargetName(r.target) : r.target),
@@ -280,6 +279,10 @@ const columns: any[] = [
       }
       const t = tgById.value[r.cloud_target_id];
       if (!t) {
+        // 任务与目标分开请求。只有拿到目标清单后才能判断链接是否已失效。
+        if (tgError.value || tgLoading.value || tgRefreshing.value || !tgData.value) {
+          return h('span', { class: 'cell-sub cp-prose' }, tgError.value ? '异地目标未能确认' : '正在核对异地目标…');
+        }
         // 链接还在、目标没了：runner 每次备份都会为它跑一次注定失败的推送，
         // 本机归档照样成功，所以这一格不能只显示"—"让人以为没配异地。
         return h(NTag, { size: 'tiny', type: 'warning', bordered: false, class: 'cell-sub cp-prose', title: '关联的异地目标已被删除，本机备份照常，但每次推送都会失败' }, () => '目标已删除');
@@ -292,7 +295,7 @@ const columns: any[] = [
         h(NTag, {
           size: 'tiny', round: true, bordered: false, type: t.enabled ? 'success' : 'warning',
         }, () => (t.enabled ? '已启用' : '已停用')),
-        h('div', { class: 'cell-sub cp-prose', title: sub }, sub),
+        h('div', { class: 'cell-sub cp-prose', title: sub }, tgError.value ? `上次读取：${sub}` : sub),
       ]);
     },
   },
@@ -869,35 +872,38 @@ function confirmDeleteTarget(r: any) {
   <div>
     <CpToolbarCard title="备份">
       <template #left>
-        <NButton v-if="isAdmin" size="small" type="primary" :icon="icon('AddOutline', 14)" @click="openCreate">新建备份任务</NButton>
+        <NButton v-if="isAdmin" size="small" type="primary" :icon="icon('AddOutline', 16)" @click="openCreate">新建备份任务</NButton>
       </template>
       <template #right>
         <NButton size="small" :icon="icon('FolderOpenOutline', 16)" @click="router.push({ path: '/backups/files' })">备份文件</NButton>
         <NSelect v-model:value="autoSec" :options="AUTO_OPTS" size="small" style="width: 130px; max-width: 100%" aria-label="自动刷新间隔" />
-        <NButton size="small" tertiary :loading="loading || refreshing" :disabled="loading || refreshing" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
+        <NButton size="small" tertiary :loading="loading || refreshing" :disabled="loading || refreshing" :icon="icon('RefreshOutline', 16)" @click="reload">刷新</NButton>
       </template>
 
-      <NAlert type="info" :bordered="false" size="small" style="margin-bottom: var(--space-3)">
-        在「备份文件」页下载、恢复或清理备份。计划由 systemd timer 独立执行，面板停止后仍会按时运行。
+      <div class="cp-context">
+        在“备份文件”中下载、恢复或清理备份。计划由 systemd 定时器执行，面板停止后仍会运行。
         <details class="backup-formats">
           <summary>备份格式与排除目录</summary>
           PostgreSQL 使用 pg_dump 自定义格式，SQLite 使用在线备份 API。应用目录打包时会排除 node_modules、.venv、.next 和 .output。
         </details>
-      </NAlert>
+      </div>
 
+      <NAlert v-if="error && rows.length" type="warning" :bordered="false" role="alert" style="margin-bottom: var(--space-3)">
+        备份任务刷新失败，当前显示上次读取的任务和执行结果。
+      </NAlert>
       <NDataTable
         ref="tableAnchor"
         :columns="columns" :data="rows" size="small" :bordered="false" :loading="loading"
         :scroll-x="'auto'" :max-height="tableH" :row-key="(r: any) => r.id"
       >
         <template #empty>
-          <EmptyBox :text="error ? '备份任务获取失败，点上方「刷新」重试' : (isAdmin ? '还没有备份任务，点左上方「新建备份任务」' : '还没有备份任务')" />
+          <EmptyBox :text="loading ? '正在读取备份任务…' : error ? '备份任务获取失败，点上方「刷新」重试' : (isAdmin ? '暂无备份任务，可在上方新建' : '暂无备份任务')" />
         </template>
       </NDataTable>
     </CpToolbarCard>
 
     <NDrawer v-model:show="show" :width="drawerW">
-      <NDrawerContent :title="`${editingId == null ? '新建备份任务' : '编辑备份任务'} - ${form.target || ''}`" closable>
+      <NDrawerContent :title="editingId == null ? '新建备份任务' : `编辑备份任务 · ${form.target || '未选择目标'}`" closable>
         <NForm label-placement="top">
           <NSpace vertical :size="12">
             <NFormItem label="类型">
@@ -966,7 +972,8 @@ function confirmDeleteTarget(r: any) {
                   placeholder="不推异地（只在本机留副本）"
                   aria-label="异地备份目标"
                 />
-                <span class="cp-help">选一个 S3 兼容对象存储目标，这份任务的每个产物会在本机落成功后再推一份过去；本机写入失败时不会推，远端不会留下本地没有的半成品。清空这一格就是解除关联。</span>
+                <NAlert v-if="tgError" type="warning" :bordered="false" role="alert">异地目标读取失败，列表可能不完整。关闭后可刷新重试。</NAlert>
+                <span class="cp-help">本机备份成功后才会推送到所选目标。清空此项可解除关联。</span>
               </NSpace>
             </NFormItem>
           </NSpace>
@@ -982,20 +989,23 @@ function confirmDeleteTarget(r: any) {
 
     <NDrawer v-model:show="logShow" :width="drawerW">
       <NDrawerContent :title="`执行日志 - ${logTitle}`" closable>
-        <pre class="log-view log-drawer">{{ logText || '（无输出）' }}</pre>
+        <pre class="log-view log-drawer" tabindex="0" aria-label="备份执行日志">{{ logText || '（无输出）' }}</pre>
       </NDrawerContent>
     </NDrawer>
 
     <CpToolbarCard v-if="isAdmin" title="异地备份目标" class="cp-card-gap">
       <template #left>
-        <NButton size="small" type="primary" :icon="icon('AddOutline', 14)" @click="openTargetCreate">新建异地目标</NButton>
+        <NButton size="small" type="primary" :icon="icon('AddOutline', 16)" @click="openTargetCreate">新建异地目标</NButton>
       </template>
       <template #right>
-        <NButton size="small" tertiary :loading="tgLoading || tgRefreshing" :icon="icon('RefreshOutline', 14)" @click="reloadTargets">刷新</NButton>
+        <NButton size="small" tertiary :loading="tgLoading || tgRefreshing" :icon="icon('RefreshOutline', 16)" @click="reloadTargets">刷新</NButton>
       </template>
 
-      <NAlert type="info" :bordered="false" size="small" style="margin-bottom: var(--space-3)">
-        给想长期留一份的对象存储（MinIO / AWS S3 / 兼容端点）建一个目标，再在备份任务里选它。推送发生在本机归档写成功之后：本机失败时远端不会留下本地没有的半成品；异地没推上去也只算「少一份副本」，不会把这次备份判成失败，失败原因写在这里的 last_error 和审计里。Secret Key 只写入、从不回显。
+      <div class="cp-context">
+        可将备份任务关联到 MinIO、AWS S3 或其他 S3 兼容存储。本机备份成功后才会推送。推送失败不影响本机备份，可在下表或审计记录中查看原因。Secret Key 保存后不再显示。
+      </div>
+      <NAlert v-if="tgError && tgList.length" type="warning" :bordered="false" role="alert" style="margin-bottom: var(--space-3)">
+        异地目标刷新失败，当前显示上次读取的目标和推送记录。
       </NAlert>
 
       <NDataTable
@@ -1003,13 +1013,13 @@ function confirmDeleteTarget(r: any) {
         :loading="tgLoading || tgRefreshing" :scroll-x="'auto'" :row-key="(r: any) => r.id"
       >
         <template #empty>
-          <EmptyBox :text="tgError ? '异地目标获取失败，点上方「刷新」重试' : '还没有异地目标，点左上方「新建异地目标」；不配也完全可用，备份只留在本机'" />
+          <EmptyBox :text="tgLoading ? '正在读取异地目标…' : tgError ? '异地目标获取失败，点上方「刷新」重试' : '暂无异地目标，备份仅保留在本机'" />
         </template>
       </NDataTable>
     </CpToolbarCard>
 
     <NDrawer v-if="isAdmin" v-model:show="tgShow" :width="tgDrawerW">
-      <NDrawerContent :title="`${tgEditingId == null ? '新建异地目标' : '编辑异地目标'} - ${tgForm.name || ''}`" closable>
+      <NDrawerContent :title="tgEditingId == null ? '新建异地目标' : `编辑异地目标 · ${tgForm.name || '未命名'}`" closable>
         <NForm label-placement="top">
           <NSpace vertical :size="12">
             <NFormItem label="目标名">
@@ -1060,7 +1070,7 @@ function confirmDeleteTarget(r: any) {
               <span id="tg-enabled" style="font-size: var(--fs-sm); color: var(--cp-text-dim)">启用</span>
               <NSwitch v-model:value="tgForm.enabled" size="small" aria-labelledby="tg-enabled" />
             </NSpace>
-            <span class="cp-help">停用是真的停事：定时任务遇到停用中的目标会跳过推送（记成"没推"而不是"失败"），手动「补推异地」也会直接拒绝并让你先启用。</span>
+            <span class="cp-help">目标停用后，定时推送会跳过并记录为“没推”。手动补推前需重新启用。</span>
           </NSpace>
         </NForm>
         <template #footer>
@@ -1083,7 +1093,7 @@ function confirmDeleteTarget(r: any) {
       <NDrawerContent :title="`远端清单 - ${cfTitle}`" closable>
         <NSpace vertical :size="12">
           <NSpace align="center" :size="8">
-            <NButton size="small" tertiary :loading="cfLoading" :icon="icon('RefreshOutline', 14)" @click="reloadCloud">重新列举</NButton>
+            <NButton size="small" tertiary :loading="cfLoading" :icon="icon('RefreshOutline', 16)" @click="reloadCloud">重新列举</NButton>
             <span v-if="cfPulling" class="cell-sub cp-prose">正在把 {{ cfPulling }} 拉回本机：按块落盘，最长约 15 分钟，别关掉这一页。</span>
           </NSpace>
 
@@ -1132,5 +1142,5 @@ function confirmDeleteTarget(r: any) {
 
 <style scoped>
 .backup-formats { margin-top: var(--space-1); font-size: var(--fs-sm); }
-.backup-formats summary { width: fit-content; cursor: pointer; color: var(--cp-brand); padding-block: 4px; }
+.backup-formats summary { width: fit-content; cursor: pointer; color: var(--cp-brand); padding-block: 4px; font-weight: 500; }
 </style>

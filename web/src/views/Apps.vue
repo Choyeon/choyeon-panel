@@ -88,7 +88,7 @@ const childMap = computed(() => {
 const topLevel = computed(() => rows.value.filter((r) => !r.parent_id));
 const filtered = computed(() => filterProjects(topLevel.value, childMap.value, kw.value));
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 function roleLabel(c: any) {
   return c.component_role === 'frontend' ? '前端' : c.component_role === 'backend' ? '后端' : '组件';
@@ -117,7 +117,7 @@ function syncBtn(r: any) {
     title: '一键同步：拉取最新代码并重启（不重装依赖）',
     loading: busyOn(r.id, 'sync'),
     disabled: rowBusy(r.id) || r.deploying,
-    icon: ico('CloudDownloadOutline', 14),
+    icon: ico('CloudDownloadOutline', 16),
     onClick: () => sync(r),
   }, { default: () => '同步' });
 }
@@ -127,7 +127,7 @@ function appCell(r: any) {
   const parts = [
     h('div', { class: 'cell-main' }, [
       h('span', { class: 'cell-ico' }, [
-        h(NIcon, { component: r.type === 'node' ? icons.LogoElectron : icons.LogoPython, size: 18, color: r.type === 'node' ? 'var(--cp-node)' : 'var(--cp-python)' }),
+        h(NIcon, { component: r.type === 'node' ? icons.LogoElectron : icons.LogoPython, size: 16, color: 'var(--cp-text-dim)' }),
       ]),
       h('div', { class: 'cell-txt' }, [
         // 名称行允许整项换行：200px 的名称列装不下「rosetta-frontend [前端] [同步] ↗」（自然宽 289），
@@ -147,7 +147,7 @@ function appCell(r: any) {
     parts.push(
       h('div', { class: 'cell-main cell-child' }, [
         h('span', { class: 'cell-ico' }, [
-          h(NIcon, { component: c.type === 'node' ? icons.LogoElectron : icons.LogoPython, size: 14, color: c.type === 'node' ? 'var(--cp-node)' : 'var(--cp-python)' }),
+          h(NIcon, { component: c.type === 'node' ? icons.LogoElectron : icons.LogoPython, size: 16, color: 'var(--cp-text-dim)' }),
         ]),
         h('div', { class: 'cell-txt' }, [
           h(NSpace, { size: 6, align: 'center' }, () => [
@@ -194,7 +194,7 @@ const columns: any[] = [
   },
   {
     title: '类型', key: 'type', width: 96,
-    render: (r: any) => h('span', { class: r.type === 'node' ? 'vchip node' : 'vchip python' }, r.type === 'node' ? 'Node.js' : 'Python'),
+    render: (r: any) => h('span', { class: 'vchip' }, r.type === 'node' ? 'Node.js' : 'Python'),
   },
   {
     title: '端口', key: 'port', width: 100,
@@ -475,17 +475,14 @@ onMounted(() => {
   <div>
     <PageHeader title="应用" :sub="headerSub" />
 
-    <!-- 1Panel 把长说明从标题里挪到表头上方的 info alert，并在尾部给一个快捷跳转 -->
-    <NAlert type="info" :bordered="false" class="apps-prompt">
-      部署、启停、日志与域名反代集中在此管理；前后端分离项目会合并为一个条目展示，各组件仍可独立操作。
-    </NAlert>
+    <p class="apps-prompt">前后端分离项目合并显示。每个组件可单独部署、启停、查看日志或配置域名反代。</p>
 
     <CpToolbarCard>
       <template #left>
         <NButton v-if="isAdmin" size="small" type="primary" :icon="ico('AddOutline')" @click="showCreate = true">新建应用</NButton>
       </template>
       <template #right>
-        <NInput :value="kw" @update:value="(v: string) => (kw = v)" placeholder="搜索名称/域名/端口" :input-props="{ 'aria-label': '搜索名称、域名或端口' }" size="small" clearable style="width: 200px; max-width: 100%">
+        <NInput :value="kw" @update:value="(v: string) => (kw = v)" placeholder="名称、域名或端口" :input-props="{ 'aria-label': '搜索名称、域名或端口' }" size="small" clearable style="width: 200px; max-width: 100%">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
         <NButton size="small" tertiary :loading="loading" :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
@@ -563,7 +560,7 @@ onMounted(() => {
               <NCollapseItem name="be">
                 <template #header>
                   <NSpace align="center" :size="8">
-                    <NIcon :component="icons.ServerOutline" size="15" color="var(--cp-warn)" />
+                    <NIcon :component="icons.ServerOutline" size="16" color="var(--cp-warn)" />
                     <span style="font-size: var(--fs-sm)">后端（入口应用）</span>
                     <NTag size="tiny" :bordered="false" type="warning">{{ form.name ? `${form.name}-backend` : '—' }}</NTag>
                   </NSpace>
@@ -589,7 +586,7 @@ onMounted(() => {
               <NCollapseItem name="fe">
                 <template #header>
                   <NSpace align="center" :size="8">
-                    <NIcon :component="icons.GlobeOutline" size="15" color="var(--cp-ok)" />
+                    <NIcon :component="icons.GlobeOutline" size="16" color="var(--cp-ok)" />
                     <span style="font-size: var(--fs-sm)">前端（对外站点）</span>
                     <NTag size="tiny" :bordered="false" type="success">{{ form.name ? `${form.name}-frontend` : '—' }}</NTag>
                   </NSpace>
@@ -644,16 +641,16 @@ onMounted(() => {
 <style scoped>
 .create-fields { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
 /* 顶部提示与下方内容卡之间是 1Panel 的 common-prompt 间距 */
-.apps-prompt { margin-bottom: var(--space-4); }
-/* 说明 alert 和工具行都排在表格之外，把它们占掉的像素补进 --table-h 的扣减项（1Panel 的 heightDiff 语义）；
+.apps-prompt { margin: 0 0 var(--space-4); color: var(--cp-text-dim); font-size: var(--fs-sm); }
+/* 项目说明和工具行都排在表格之外，把它们占掉的像素补进 --table-h 的扣减项（1Panel 的 heightDiff 语义）；
    带 .cp-tbl 前缀是为了盖过 style.css 里 .tbl-apps 的 0px，不改共享文件。 */
-.cp-tbl.tbl-apps { --chrome-extra: 140px; }
+.cp-tbl.tbl-apps { --chrome-extra: 112px; }
 :deep(.cell-child) { margin-top: var(--space-2); padding-left: var(--space-4); border-left: 1px dashed var(--cp-border, rgba(128,128,128,.25)); }
 /* 外链小图标：默认是链接蓝， hover 才提亮，避免名称列出现一排抢视线的图标 */
 :deep(.cell-repo) { display: inline-flex; align-items: center; color: var(--cp-text-mute); cursor: pointer; transition: color var(--dur) var(--ease); }
 :deep(.cell-repo:hover) { color: var(--cp-brand); }
 /* 域标签即站点入口：可点击时用品牌色给出反馈，不可点击时保持原样 */
-:deep(.dom-tag) { cursor: pointer; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+:deep(.dom-tag) { cursor: pointer; transition: color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
 :deep(.dom-tag:hover) { color: var(--cp-brand-soft); background: color-mix(in srgb, var(--cp-brand) 14%, transparent); }
 /* NTag 默认不收缩：域名比列宽长时会被推到列外、末字裁半截。给内容层做 ellipsis，
    整标签作为 flex 项允许收缩（title 里是完整域名）。 */

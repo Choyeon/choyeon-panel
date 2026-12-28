@@ -80,7 +80,7 @@ const showAssign = ref(false);
 const assignRow = ref<any>(null);
 const assignId = ref<number | null>(null);
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 const SITE_STATUS: Record<string, { type: any; text: string }> = {
   ok: { type: 'success', text: '正常' },
@@ -377,7 +377,7 @@ const siteColumns: any[] = [
       const href = siteHref(r.domain);
       const why = evidence(r);
       return h('div', { class: 'cell-main' }, [
-        h('span', { class: 'cell-ico' }, [h(NIcon, { component: icons.GlobeOutline, size: 16, color: 'var(--cp-brand-soft)' })]),
+        h('span', { class: 'cell-ico' }, [h(NIcon, { component: icons.GlobeOutline, size: 16, color: 'var(--cp-text-dim)' })]),
         h('div', { class: 'cell-txt' }, [
           href
             ? h('a', { class: 'site-link', href, target: '_blank', rel: 'noopener noreferrer', title: `在新标签页打开 ${href}` }, r.domain)
@@ -566,12 +566,14 @@ const loadingAudit = ref(false);
 const showInfo = ref(false);
 
 async function loadAudit(refresh = false) {
+  // 页头刷新和卡片重查共用同一份结论，不能让较慢的缓存响应覆盖重查结果。
+  if (loadingAudit.value) return;
   loadingAudit.value = true;
+  auditErr.value = null;
   try {
     auditData.value = await api.audit(refresh);
-    auditErr.value = null;
   } catch (e: any) {
-    auditErr.value = e.message;
+    auditErr.value = e.message || '无法读取站点链路';
   } finally {
     loadingAudit.value = false;
   }
@@ -621,12 +623,22 @@ const auditFacts = computed(() => {
 const auditBlind = computed(() => auditFacts.value.filter((f: any) => !f.ok));
 
 const auditTone = computed(() => {
-  if (!auditData.value) return { type: 'default' as const, text: auditErr.value ? '对账失败' : '还没对上' };
+  if (loadingAudit.value) return { type: 'default' as const, text: auditData.value ? '更新中 · 上次结果' : '正在对账' };
+  if (!auditData.value) return { type: 'default' as const, text: auditErr.value ? '对账失败' : '尚未对账' };
+  if (auditErr.value) return { type: 'warning' as const, text: '上次结果' };
   const c = auditCounts.value;
   if (c.risk) return { type: 'error' as const, text: `${c.risk} 处链路要紧` };
   if (c.warn) return { type: 'warning' as const, text: `${c.warn} 处值得处理` };
-  if (c.info) return { type: 'info' as const, text: `链路对得上 · ${c.info} 条只是让你知道` };
-  return { type: 'success' as const, text: '链路对得上' };
+  if (auditBlind.value.length) return { type: 'warning' as const, text: '部分未确认' };
+  if (c.info) return { type: 'info' as const, text: `${c.info} 条提示` };
+  return { type: 'success' as const, text: '未发现异常' };
+});
+
+const findingsEmpty = computed(() => {
+  if (!auditData.value) return loadingAudit.value ? '正在读取链路…' : '暂无对账结果';
+  if (auditFindings.value.length) return `只有“知道就好”这一档（${auditCounts.value.info} 条），要点上方那颗按钮才看得见`;
+  if (auditBlind.value.length) return '部分检查未完成，详见上方提示';
+  return auditErr.value || loadingAudit.value ? '上次对账未发现异常' : '本次对账未发现异常';
 });
 
 /** 反代目标一格三种答案：有人听 / 没人听 / 判不了。「判不了」绝不折成「没人听」。 */
@@ -762,7 +774,7 @@ onMounted(refresh);
       <template #header>
         <div class="sa-head">
           <span class="section-title">
-            <NIcon :component="icons.GlobeOutline" :size="15" color="var(--cp-brand-soft)" /> 网站列表
+            <NIcon :component="icons.GlobeOutline" :size="16" color="var(--cp-text-dim)" /> 网站列表
           </span>
           <NTag size="small" :bordered="false" :type="claimTone.type">{{ claimTone.text }}</NTag>
           <NPopconfirm v-if="isAdmin" @positive-click="claimAllSites">
@@ -806,28 +818,38 @@ onMounted(refresh);
       <template #header>
         <div class="sa-head">
           <span class="section-title">
-            <NIcon :component="icons.GitNetworkOutline" :size="15" color="var(--cp-brand-soft)" /> 站点链路对账
+            <NIcon :component="icons.GitNetworkOutline" :size="16" color="var(--cp-text-dim)" /> 站点链路对账
           </span>
           <NTag size="small" :bordered="false" :type="auditTone.type">{{ auditTone.text }}</NTag>
-          <NButton size="small" tertiary :loading="loadingAudit" :icon="ico('SyncOutline')"
+          <NButton size="small" tertiary :loading="loadingAudit" :disabled="loadingAudit" :icon="ico('SyncOutline')"
                    title="重扫 nginx 配置、监听端口与证书清单（只读：不 reload、不改 vhost、不签证书）"
                    @click="loadAudit(true)">重新对账</NButton>
         </div>
       </template>
 
       <div class="site-stack">
-        <NAlert v-if="auditErr && !auditData" type="error" :bordered="false" size="small">
-          链路对账失败：{{ auditErr }}。上下两张表都不受影响，这一卡只是判不了。
+        <NAlert v-if="auditErr" type="error" :bordered="false" size="small" role="alert">
+          <div>{{ auditData ? '重新对账失败，以下为上次结果。' : '链路对账失败，请重新对账。' }}</div>
+          <div class="cp-break">{{ auditErr }}</div>
         </NAlert>
-        <NAlert v-else-if="auditBlind.length" type="warning" :bordered="false" size="small">
-          <div>这一轮有 {{ auditBlind.length }} 条判据读不到，相关结论只能标「未确认」而不是「正常」：</div>
+        <NAlert v-if="auditBlind.length" type="warning" :bordered="false" size="small">
+          <div>有 {{ auditBlind.length }} 项数据无法读取，相关结论只能标「未确认」而不是「正常」。</div>
           <div v-for="f in auditBlind" :key="f.k" class="sa-blind-line">{{ f.k }}：{{ f.bad }}</div>
         </NAlert>
 
         <div v-if="auditFacts.length" class="sa-chips">
           <span v-for="f in auditFacts" :key="f.k" class="sa-chip" :class="f.ok ? '' : 'warn'">
-            <b>{{ f.k }}</b>{{ f.ok ? f.good : f.bad }}
+            <b>{{ f.k }}</b>{{ f.ok ? f.good : '未确认' }}
           </span>
+        </div>
+
+        <div v-if="auditCounts.info" class="sa-toggle">
+          <NButton text size="small" type="primary" class="cp-op" :aria-expanded="showInfo" @click="showInfo = !showInfo">
+            {{ showInfo ? '收起' : '展开' }}“知道就好”（{{ auditCounts.info }} 条）
+          </NButton>
+          <NText depth="3" class="sa-hint">
+            异地反代和面板外的 vhost 需在对应主机上核实。
+          </NText>
         </div>
 
         <NDataTable
@@ -836,30 +858,17 @@ onMounted(refresh);
           class="cp-tbl"
         >
           <template #empty>
-            <EmptyBox :text="auditErr && !auditData
-              ? '链路对账没跑出来，原因见上方提示'
-              : (auditFindings.length && !shownFindings.length
-                ? `只有「知道就好」那一档（${auditCounts.info} 条），要点上方那颗按钮才看得见`
-                : '反代目标都在监听、证书都覆盖、明文都跳转')" />
+            <EmptyBox :text="findingsEmpty" />
           </template>
         </NDataTable>
-
-        <div v-if="auditCounts.info" class="sa-toggle">
-          <NButton text size="small" type="primary" class="cp-op" @click="showInfo = !showInfo">
-            {{ showInfo ? '收起' : '展开' }}「知道就好」那一档（{{ auditCounts.info }} 条）
-          </NButton>
-          <NText depth="3" class="sa-hint">
-            异地反代目标与面板外的 vhost 判不了，也不代表它们坏了，只是让你知道该以哪个地址为准。
-          </NText>
-        </div>
 
         <div>
           <div class="sa-block">
             <span class="section-title">
-              <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-brand-soft)" /> 逐条链路
+              <NIcon :component="icons.LayersOutline" :size="16" color="var(--cp-text-dim)" /> 逐条链路
             </span>
             <NText depth="3" class="sa-src">
-              {{ auditData ? `共 ${auditLinks.length} 个 server 块 · 检查时间 ${auditData.as_of}` : '暂无链路数据' }}
+              {{ auditData ? `共 ${auditLinks.length} 个 server 块 · ${fmtDateTime(auditData.as_of)} UTC` : '' }}
             </NText>
           </div>
           <NDataTable
@@ -868,7 +877,7 @@ onMounted(refresh);
             :row-key="(r: any) => `${r.file}|${(r.domains || []).join(',')}`" class="cp-tbl"
           >
             <template #empty>
-              <EmptyBox :text="auditErr && !auditData ? '链路对账没跑出来，原因见上方提示' : 'nginx 加载的配置里一个 server 块都没有'" />
+              <EmptyBox :text="!auditData ? findingsEmpty : (auditData.nginx?.ok ? 'nginx 配置中没有 server 块' : '无法确认站点链路')" />
             </template>
           </NDataTable>
         </div>
@@ -882,7 +891,7 @@ onMounted(refresh);
     <NCard size="small">
       <template #header>
         <span class="section-title">
-          <NIcon :component="icons.ShieldCheckmarkOutline" :size="15" color="var(--cp-ok)" /> 证书
+          <NIcon :component="icons.ShieldCheckmarkOutline" :size="16" color="var(--cp-ok)" /> 证书
         </span>
       </template>
       <div class="site-stack">
@@ -973,7 +982,7 @@ onMounted(refresh);
 /* 域名链接：沿用外链的克制配色，hover 才提亮，避免列表里一排高亮链接 */
 :deep(.site-link) {
   font-size: var(--fs-sm);
-  font-weight: 550;
+  font-weight: 500;
   color: var(--cp-text);
   text-decoration: none;
   overflow: hidden;
@@ -984,7 +993,7 @@ onMounted(refresh);
 :deep(.site-link:hover) { color: var(--cp-brand); text-decoration: underline; }
 /* 列渲染函数产出的节点不带本组件的 scope id，普通 scoped 选择器匹配不到，必须走 :deep() */
 :deep(.cert-doms) {
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   color: var(--cp-text-dim);
   line-height: 1.5;
@@ -993,28 +1002,28 @@ onMounted(refresh);
 /* 链路对账这一卡：判词、目标标记、可复制命令都长在 h() 生成的格子里，那些节点不带本组件的
    data-v 作用域，纯 class 的 scoped 规则一条都命中不了，必须从模板上的表级类 .cp-tbl 走 :deep
    （与服务器管理页同一套打法）。形态也刻意与那一页对齐，两页对照时不会看着像两种东西。 */
-.cp-tbl :deep(.sa-marks) { display: flex; flex-direction: column; gap: 3px; }
+.cp-tbl :deep(.sa-marks) { display: flex; flex-direction: column; gap: 4px; }
 .cp-tbl :deep(.sa-mark) { font-size: var(--fs-xs); line-height: 1.6; word-break: break-all; }
 .cp-tbl :deep(.sa-mark.ok) { color: var(--cp-ok); }
-.cp-tbl :deep(.sa-mark.err) { color: var(--cp-err); font-weight: 550; }
+.cp-tbl :deep(.sa-mark.err) { color: var(--cp-err); font-weight: 500; }
 .cp-tbl :deep(.sa-mark.mute), .cp-tbl :deep(.sa-plain) { color: var(--cp-text-mute); }
 .cp-tbl :deep(.sa-fix) { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cp-tbl :deep(.sa-cmd) {
-  flex: 0 1 auto; min-width: 0; padding: 3px 7px; border-radius: var(--radius-sm);
+  flex: 0 1 auto; min-width: 0; padding: 4px 8px; border-radius: var(--radius-sm);
   background: var(--cp-bg-soft); font-size: var(--fs-xs); overflow-x: auto; white-space: nowrap;
 }
-.sa-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sa-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .sa-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sa-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 4px 10px;
-  border-radius: var(--radius-md); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
+  display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 4px 8px;
+  border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
 }
-.sa-chip b { font-weight: 550; font-size: var(--fs-xs); color: var(--cp-text-mute); }
+.sa-chip b { font-weight: 500; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 .sa-chip.warn { color: var(--cp-warn); }
 .sa-blind-line { font-size: var(--fs-xs); color: var(--cp-text-dim); line-height: 1.7; word-break: break-word; }
-.sa-block { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.sa-block { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .sa-src, .sa-hint { font-size: var(--fs-xs); }
-.sa-toggle { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sa-toggle { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .sa-notes { margin-top: -4px; }
 .sa-note { font-size: var(--fs-xs); color: var(--cp-text-dim); line-height: 1.7; }
 

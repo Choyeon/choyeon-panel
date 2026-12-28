@@ -22,7 +22,7 @@ const limit = ref<number | null>(null);
 
 // 审计只由面板写操作追加，20s 内再次进这一页直接画上一次的结果，
 // 不再出现「整表空白 + 转圈」；点刷新才是强制回源。
-const { data, error, loading, busy, refresh } = useCachedFetch<{
+const { data, error, loading, busy, refresh, invalidate } = useCachedFetch<{
   rows: any[]; limit: number; ladder: number[]; q: string; matched: number | null; hasMore: boolean;
 }>({
   key: () => `audit:${limit.value ?? ''}:${q.value}`,
@@ -36,8 +36,14 @@ watch(kw, (v) => {
   debounce = window.setTimeout(() => { q.value = v.trim(); }, 300);
 });
 
-// 原实现是 onMounted(load) 里 msg.error(e.message)；错误经 error ref 出来，提示口径不变
-watch(error, (e) => { if (e) msg.error((e as Error).message || String(e)); });
+// 同条件刷新可以继续展示旧结果，换条件则先清掉当前视图，再由缓存取对应的那一页。
+watch([q, limit], () => { data.value = undefined; }, { flush: 'sync' });
+watch(error, (e) => {
+  if (!e) return;
+  // 失败也会更新缓存时间，避免下次进入页面把旧数据当成新结果。
+  if (data.value) invalidate();
+  msg.error((e as Error).message || String(e));
+});
 
 // 更早的几页只追加在本页：缓存管的永远是「当前条件下的第一屏」，
 // 条件一变（换搜索词/换每页条数/点刷新）第一屏重新取，追加的那几页必须一起清掉——
@@ -46,11 +52,14 @@ const older = ref<any[]>([]);
 const olderBusy = ref(false);
 const olderError = ref('');
 const moreAfter = ref(false);
+let pageRevision = 0;
 watch(data, (d) => {
   older.value = [];
   olderError.value = '';
   moreAfter.value = !!d?.hasMore;
-});
+  olderBusy.value = false;
+  pageRevision++;
+}, { immediate: true });
 
 const rows = computed<any[]>(() => [...(data.value?.rows ?? []), ...older.value]);
 const matched = computed(() => data.value?.matched ?? null);
@@ -62,7 +71,7 @@ const { anchor: tableAnchor, heightPx: tableH } = useTableHeight({ reserve: 16, 
 const countText = computed(() => {
   const n = matched.value === null ? '—' : String(matched.value);
   const head = q.value ? `匹配 ${n} 条` : `共 ${n} 条`;
-  return rows.value.length ? `${head}，已加载 ${rows.value.length} 条` : head;
+  return moreAfter.value || matched.value === null ? `${head}，已加载 ${rows.value.length} 条` : head;
 });
 
 function reload() {
@@ -77,6 +86,7 @@ async function loadOlder() {
   if (!last) return;
   const mineQ = q.value;
   const mineLimit = limit.value;
+  const revision = pageRevision;
   olderBusy.value = true;
   olderError.value = '';
   try {
@@ -85,12 +95,13 @@ async function loadOlder() {
     });
     // 迟到响应：期间换了搜索词/每页条数，这一页属于旧条件，扔掉而不是拼进来
     if (q.value !== mineQ || limit.value !== mineLimit) return;
+    if (revision !== pageRevision) return;
     older.value = [...older.value, ...(r.rows || [])];
     moreAfter.value = !!r.hasMore;
   } catch (e: any) {
-    olderError.value = e?.message || String(e);
+    if (revision === pageRevision) olderError.value = e?.message || String(e);
   } finally {
-    olderBusy.value = false;
+    if (revision === pageRevision) olderBusy.value = false;
   }
 }
 
@@ -104,7 +115,7 @@ function actionType(a: string) {
 }
 
 const cols: any[] = [
-  { title: '时间 (UTC)', key: 'created_at', width: 165, render: (r: any) => h('span', { class: 'mono-dim' }, fmtDateTime(r.created_at)) },
+  { title: '时间（UTC）', key: 'created_at', width: 168, render: (r: any) => h('span', { class: 'mono-dim' }, fmtDateTime(r.created_at)) },
   {
     title: '用户', key: 'username', width: 150,
     render: (r: any) =>
@@ -117,7 +128,7 @@ const cols: any[] = [
       ]),
   },
   // action 最长的是 `terminal.exec`/`app.deploy.rollback` 这类点分名，190px 会截断，给它一个 title。
-  { title: '操作', key: 'action', width: 190, render: (r: any) => h(NTag, { size: 'tiny', bordered: false, type: actionType(r.action), title: r.action }, () => r.action) },
+  { title: '操作', key: 'action', width: 192, ellipsis: tapEllipsis, render: (r: any) => h(NTag, { size: 'tiny', bordered: false, type: actionType(r.action), title: r.action }, () => r.action) },
   // 这张表开着 virtual-scroll，行高必须齐，详情不能折行；那就把全文的入口从 hover 换成点按。
   { title: '详情', key: 'detail', minWidth: 220, ellipsis: tapEllipsis, render: (r: any) => h('span', { class: 'mono-dim', title: r.detail || '' }, r.detail || '—') },
 ];
@@ -125,24 +136,31 @@ const cols: any[] = [
 
 <template>
   <div>
-    <PageHeader title="操作审计" sub="面板内全部写操作留痕：部署、启停、删除、配置修改、终端会话与登录口令变更">
+    <PageHeader title="操作审计" sub="查看部署、启停、删除、配置修改、终端会话和密码变更记录。">
       <template #actions>
-        <NInput v-model:value="kw" placeholder="过滤用户/操作/详情" :input-props="{ 'aria-label': '按用户、操作或详情过滤审计记录' }" size="small" clearable style="width: 200px; max-width: 100%">
-          <template #prefix><NIcon :component="icons.SearchOutline" /></template>
+        <NInput v-model:value="kw" class="audit-search" placeholder="用户、操作或详情" :input-props="{ 'aria-label': '按用户、操作或详情过滤审计记录' }" size="small" clearable style="width: 200px; max-width: 100%">
+          <template #prefix><NIcon :component="icons.SearchOutline" :size="16" /></template>
         </NInput>
         <NSelect
           :value="shownLimit" size="small" style="width: 126px; max-width: 100%" aria-label="加载条数"
-          :options="limitOpts" :loading="!limitOpts.length"
+          :options="limitOpts" :loading="loading" :disabled="!limitOpts.length" placeholder="每页条数"
           @update:value="(v: number) => { limit = v; }"
         />
-        <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
+        <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 16)" @click="reload">刷新</NButton>
       </template>
     </PageHeader>
 
     <NCard size="small">
-      <NText depth="3" style="font-size: var(--fs-xs); display: block; margin-bottom: var(--space-3)">
-        {{ countText }}{{ moreAfter ? '；还有更早的记录未加载' : '' }}。审计按保留策略自动裁剪，仅管理员可见。
-      </NText>
+      <div class="audit-meta">
+        <span role="status">
+          <span v-if="loading">正在读取审计记录…</span>
+          <span v-else-if="data && error" class="cp-help-warn">刷新失败，以下为上次读取的审计记录。</span>
+          <template v-else-if="data">
+            <strong>{{ countText }}</strong>{{ moreAfter ? ' · 还有更早的记录未加载' : '' }}
+          </template>
+        </span>
+        <span>仅管理员可见，过期记录按保留策略清理。</span>
+      </div>
       <NDataTable
         ref="tableAnchor"
         size="small" :bordered="false" :loading="loading" :scroll-x="'auto'"
@@ -150,14 +168,35 @@ const cols: any[] = [
         :columns="cols" :data="rows"
         :row-key="(r: any) => r.id"
       >
-        <template #empty><EmptyBox :text="error ? '审计记录获取失败，点上方「刷新」重试' : (q ? `没有匹配「${q}」的记录` : '暂无操作记录')" /></template>
+        <template #empty><EmptyBox v-if="!loading" :text="error ? '审计记录读取失败，请点击“刷新”重试' : (q ? `没有匹配「${q}」的记录` : '暂无操作记录')" /></template>
       </NDataTable>
-      <div v-if="canLoadOlder || olderError" style="display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin-top: var(--space-3)">
-        <NButton v-if="canLoadOlder" size="small" tertiary :loading="olderBusy" @click="loadOlder">
-          {{ olderError ? '重试加载更早的记录' : '加载更早的记录' }}
-        </NButton>
-        <NText v-if="olderError" type="error" style="font-size: var(--fs-xs)">{{ olderError }}</NText>
-      </div>
+      <template v-if="!busy && !error">
+        <div v-if="canLoadOlder || olderError" class="audit-more">
+          <NButton v-if="canLoadOlder" size="small" tertiary :loading="olderBusy" @click="loadOlder">
+            {{ olderError ? '重试加载更早的记录' : '加载更早的记录' }}
+          </NButton>
+          <NText v-if="olderError" type="error" style="font-size: var(--fs-xs)">{{ olderError }}</NText>
+        </div>
+        <div v-else-if="olderBusy" class="audit-more" role="status">正在加载更早的记录…</div>
+      </template>
     </NCard>
   </div>
 </template>
+
+<style scoped>
+.audit-meta, .audit-more {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--cp-text-dim);
+  overflow-wrap: anywhere;
+}
+.audit-meta { justify-content: space-between; margin-bottom: var(--space-3); }
+.audit-meta strong { color: var(--cp-text-strong); font-size: var(--fs-sm); font-weight: 500; }
+.audit-more { justify-content: center; margin-top: var(--space-3); }
+@media (max-width: 480px) {
+  .audit-search.n-input { flex-basis: 100%; }
+}
+</style>

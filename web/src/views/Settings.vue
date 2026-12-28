@@ -122,7 +122,7 @@ watch(alerts, (v) => {
     .map(([name, expect]) => ({ name, expect: String(expect) }));
 });
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 // 1Panel 设置页 <640px 时 label 从左侧改到顶上
 const mq = window.matchMedia('(max-width: 640px)');
@@ -168,7 +168,7 @@ async function load() {
   pageLoading.value = true;
   try {
     // 两步验证是每个账号自己的事，只读账号也要能开：这一条不在 isAdmin 里面。
-    await grab(() => api.twofa(), (v) => (twofa.value = v));
+    await loadTwofa();
     if (isAdmin.value) await grab(() => api.alertSettings(), (v) => (alerts.value = normalizeAlerts(v)), alertsError);
     // 防火墙规则表（开了哪些端口、来源地址）按 admin 收口，与后端 /api/firewall 同一口径；
     // 少了这个判断，只读账号一进设置页就吃到一条 403 报错。
@@ -490,6 +490,25 @@ async function testAlert() {
 // digits/period/issuer 全部来自 GET /api/auth/2fa，出处是 backend/app/totp.py：
 // 这里抄一个"6"，改参数那天就是"输入框只让填 6 位、校验要 8 位"这种没人看得懂的坏法。
 const twofa = ref<any>(null);
+const twofaLoading = ref(false);
+const twofaError = ref('');
+
+async function loadTwofa() {
+  if (twofaLoading.value) return;
+  twofaLoading.value = true;
+  twofa.value = null;
+  twofaError.value = '';
+  try {
+    const status = await api.twofa();
+    if (typeof status?.enabled !== 'boolean') throw new Error('响应中缺少开启状态');
+    twofa.value = status;
+  } catch (e: any) {
+    twofaError.value = e?.message || '请稍后重试';
+  } finally {
+    twofaLoading.value = false;
+  }
+}
+
 const twOpen = ref(false);
 const twMode = ref<'enable' | 'disable'>('enable');
 const twStep = ref<'password' | 'scan'>('password');
@@ -570,11 +589,13 @@ async function commitTwofa() {
     }
     if (r?.token) saveLoginData(r);
     twOpen.value = false;
-    twofa.value = await api.twofa();
+    await loadTwofa();
   } catch (e: any) {
     // 失败要重读一次状态：enable 服务端可能已经写库而响应没送到（比如反向代理超时），
     // 界面停在"未开启"会让人再点一次，而第二次会被告知"该账号已开启"，更看不懂。
-    await grab(() => api.twofa(), (v) => (twofa.value = v));
+    await loadTwofa();
+    // 未能确认状态或操作已经生效时，不能在旧抽屉里重复提交。
+    if (!twofa.value || twofa.value.enabled === (twMode.value === 'enable')) twOpen.value = false;
     msg.error(e.message);
   } finally {
     twBusy.value = false;
@@ -607,7 +628,6 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 
     <div class="settings-workspace">
       <nav v-if="isAdmin" class="settings-nav" aria-label="设置分类">
-        <span class="settings-nav-caption">分类</span>
         <button
           v-for="item in settingsSections"
           :key="item.key"
@@ -616,7 +636,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
           :class="{ active: activeSection === item.key }"
           @click="activeSection = item.key"
         >
-          <NIcon :component="item.icon" :size="17" />
+          <NIcon :component="item.icon" :size="16" />
           <span>{{ item.label }}</span>
         </button>
       </nav>
@@ -634,16 +654,21 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
       <section>
         <div class="sec-head">
           <h2 class="sec-title">两步验证</h2>
+          <NText v-if="twofaLoading" depth="3" role="status">正在读取…</NText>
+          <NButton v-else-if="twofaError" size="small" tertiary :icon="ico('RefreshOutline')" @click="loadTwofa">重新读取</NButton>
           <NButton
-            v-if="!twofa?.enabled"
+            v-else-if="twofa?.enabled === false"
             size="small"
             type="primary"
             tertiary
             :icon="ico('KeyOutline')"
             @click="openTwofa('enable')"
           >开启</NButton>
-          <NButton v-else size="small" tertiary type="warning" :icon="ico('ShieldOutline')" @click="openTwofa('disable')">关闭</NButton>
+          <NButton v-else-if="twofa?.enabled" size="small" tertiary type="warning" :icon="ico('ShieldOutline')" @click="openTwofa('disable')">关闭</NButton>
         </div>
+        <NAlert v-if="twofaError" type="error" :bordered="false" size="small" class="tw-alert" role="alert">
+          <span class="cp-break">两步验证状态读取失败。{{ twofaError }}</span>
+        </NAlert>
         <span class="cp-help">
           登录时需要口令和验证器动态码。开启/关闭需重新验证口令；关闭还需当前动态码。第二因子一换会使其他会话失效，绑定密钥只在流程中显示一次。
         </span>
@@ -651,7 +676,7 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
           <NText v-if="twofa?.enabled" depth="3" style="font-size: var(--fs-xs)">
             已开启：签发方 {{ twofa.issuer }}，每 {{ twofa.period }} 秒换一枚 {{ twofa.digits }} 位口令。
           </NText>
-          <NText v-else depth="3" style="font-size: var(--fs-xs)">未开启：这个账号目前只要口令正确就能登录。</NText>
+          <NText v-else-if="twofa?.enabled === false" depth="3" style="font-size: var(--fs-xs)">未开启，当前仅需口令即可登录。</NText>
           <NText depth="3">
             验证器丢失时，root 可执行 <span class="mono-dim cp-break">choyeonctl user 2fa-disable &lt;用户名&gt; --yes</span>，并吊销该账号所有会话。
           </NText>
@@ -1029,9 +1054,9 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 </template>
 
 <style scoped>
-/* 分区标题行：18px/400 左置，动作按钮右置（1Panel LayoutContent title 行） */
+/* 分类、面板与表单分组依次递减。 */
 .sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.sec-title { margin: 0; font-size: var(--fs-title); font-weight: 400; line-height: var(--lh-title); color: var(--cp-text-strong); }
+.sec-title { margin: 0; font-size: 16px; font-weight: 600; line-height: var(--lh-title); color: var(--cp-text-strong); }
 .tw-alert { margin-bottom: var(--space-3); }
 /* 二维码要留够边距且别被抽屉挤扁：220px 是验证器在 30cm 外能稳定扫出的下限附近，再小就要凑近镜头 */
 .tw-qr { display: flex; justify-content: center; padding: var(--space-3) 0; }
@@ -1050,40 +1075,39 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 .agent-key-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--cp-border); border-radius: var(--radius-md); background: var(--cp-bg-soft); }
 .agent-key-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .agent-token { margin: var(--space-2) 0; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--cp-bg-soft); color: var(--cp-text-strong); font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; user-select: all; }
-.settings-workspace { display: grid; grid-template-columns: 196px minmax(0, 1fr); align-items: start; gap: var(--space-5); min-width: 0; }
-.settings-nav { position: sticky; top: var(--space-3); display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: var(--space-2); border: 1px solid var(--cp-border); border-radius: 12px; background: var(--cp-bg-1); box-shadow: var(--shadow-card); }
-.settings-nav-caption { padding: var(--space-2) var(--space-3); color: var(--cp-text-mute); font-size: var(--fs-2xs); font-weight: 600; }
-.settings-nav > button { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--cp-text-dim); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.settings-workspace { display: grid; grid-template-columns: 196px minmax(0, 1fr); align-items: start; gap: var(--space-4); min-width: 0; }
+.settings-nav { position: sticky; top: var(--space-3); display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: var(--space-2); border: 1px solid var(--cp-border); border-radius: 12px; background: var(--cp-bg-1); }
+.settings-nav > button { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--cp-text-dim); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .settings-nav > button > span { min-width: 0; overflow-wrap: anywhere; }
-.settings-nav > button[aria-current="page"] { background: color-mix(in srgb, var(--cp-brand) 10%, transparent); color: var(--cp-brand); font-weight: 600; }
+.settings-nav > button[aria-current="page"] { background: var(--cp-selected); color: var(--cp-brand); font-weight: 600; }
 .settings-nav > button:focus-visible { outline: 2px solid var(--cp-brand); outline-offset: 2px; }
-.settings-nav > button:hover:not([aria-current="page"]) { color: var(--cp-text); background: color-mix(in srgb, var(--cp-text) 5%, transparent); }
+.settings-nav > button:hover:not([aria-current="page"]) { color: var(--cp-text); background: var(--cp-hover); }
 .settings-main { min-width: 0; }
 .settings-main:only-child { grid-column: 1 / -1; }
 .settings-grid > :only-child { grid-column: 1 / -1; }
 .settings-pane-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-4); padding: 0 0 var(--space-3); border-bottom: 1px solid var(--cp-border); }
-.settings-pane-head h2 { margin: 0; color: var(--cp-text-strong); font-size: var(--fs-xl); line-height: 1.25; font-weight: 600; }
+.settings-pane-head h2 { margin: 0; color: var(--cp-text-strong); font-size: 20px; line-height: 1.4; font-weight: 600; }
 .settings-pane-head p { margin: var(--space-1) 0 0; color: var(--cp-text-mute); font-size: var(--fs-xs); }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-3); min-width: 0; }
 .settings-grid-single { grid-template-columns: minmax(0, 900px); }
 .settings-panel { min-width: 0; }
-.settings-panel :deep(.n-card__content) { padding: 18px 20px; }
+.settings-panel :deep(.n-card__content) { padding: 20px; }
 .settings-panel-narrow { max-width: 900px; }
 .settings-panel .sec-head { margin-bottom: var(--space-2); }
 .alerts-form { width: 100%; max-width: none; display: flex; flex-direction: column; gap: 24px; }
 .alert-form-section { min-width: 0; }
-.alert-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 16px; padding-bottom: 9px; border-bottom: 1px solid var(--cp-border); }
+.alert-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--cp-border); }
 .alert-section-title { margin: 0; color: var(--cp-text-strong); font-size: 15px; font-weight: 600; line-height: 1.4; }
 .alert-section-head > span { color: var(--cp-text-mute); font-size: var(--fs-xs); line-height: 1.5; }
-.alert-fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; row-gap: 18px; }
+.alert-fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; row-gap: 20px; }
 .alert-fields-grid :deep(.n-form-item) { margin-bottom: 0; }
-.alert-fields-grid :deep(.n-form-item-label) { color: var(--cp-text-dim); font-size: var(--fs-xs); font-weight: 600; line-height: 1.4; padding-bottom: 5px; }
+.alert-fields-grid :deep(.n-form-item-label) { color: var(--cp-text-dim); font-size: var(--fs-sm); font-weight: 500; line-height: 1.5; padding-bottom: 4px; }
 .alert-fields-grid :deep(.cp-set-main) { gap: 2px; }
-.alert-override-block { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--cp-border); }
+.alert-override-block { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--cp-border); }
 .alert-override-head h4 { margin: 0; color: var(--cp-text-strong); font-size: var(--fs-sm); font-weight: 600; }
-.alert-override-head p { margin: 3px 0 0; color: var(--cp-text-mute); font-size: var(--fs-xs); line-height: 1.5; }
+.alert-override-head p { margin: 4px 0 0; color: var(--cp-text-mute); font-size: var(--fs-xs); line-height: 1.5; }
 .alert-override-list { display: grid; gap: 8px; margin-top: 12px; }
-.alert-probe-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--cp-border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--cp-bg-soft) 55%, transparent); }
+.alert-probe-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 8px 12px; border: 1px solid var(--cp-border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--cp-bg-soft) 55%, transparent); }
 .alert-probe-name { flex: 1 1 148px; }
 .alert-probe-actions { display: inline-flex; align-items: center; gap: 4px; }
 .alert-override-empty { padding: 8px 0; color: var(--cp-text-mute); }
@@ -1092,22 +1116,21 @@ onBeforeUnmount(() => mq.removeEventListener('change', onMq));
 @media (max-width: 1100px) {
   .settings-workspace { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .settings-nav { position: static; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: var(--space-1); }
-  .settings-nav-caption { display: none; }
-  .settings-nav > button { justify-content: center; padding-inline: var(--space-2); font-size: var(--fs-xs); }
+  .settings-nav > button { min-height: 44px; justify-content: center; padding-inline: var(--space-2); font-size: var(--fs-xs); }
 }
 @media (max-width: 640px) {
-  .agent-key-row { align-items: flex-start; }
+  .agent-key-row { align-items: flex-start; flex-wrap: wrap; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
   .settings-nav { gap: 2px; }
-  .settings-nav > button { min-height: 52px; flex-direction: column; gap: 2px; line-height: 1.1; }
+  .settings-nav > button { min-height: 56px; flex-direction: column; gap: 4px; padding-inline: 4px; line-height: 1.4; }
   .settings-pane-head { align-items: flex-start; }
   .settings-pane-head h2 { font-size: var(--fs-lg); }
   .settings-panel :deep(.n-card__content) { padding: var(--space-3); }
 }
 @media (max-width: 640px) {
   .alerts-form { gap: 20px; }
-  .alert-section-head { align-items: flex-start; flex-direction: column; gap: 3px; margin-bottom: 13px; }
-  .alert-fields-grid { grid-template-columns: minmax(0, 1fr); row-gap: 15px; }
+  .alert-section-head { align-items: flex-start; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .alert-fields-grid { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
   .alert-probe-row { align-items: flex-start; }
   .alert-probe-name { flex-basis: 100%; }
   .alert-probe-add > :deep(.n-input) { flex: 1 1 130px; }

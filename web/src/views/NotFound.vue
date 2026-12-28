@@ -8,7 +8,8 @@ const router = useRouter();
 
 <template>
   <div class="nf">
-    <NResult status="404" title="页面不存在" description="链接可能已失效，或该功能尚未提供。">
+    <NResult status="404" title="页面不存在" description="请检查链接，或返回总览查找其他页面。">
+      <template #icon><span class="nf-code mono">404</span></template>
       <template #footer>
         <NButton type="primary" size="small" @click="router.push('/dashboard')">回到总览</NButton>
       </template>
@@ -17,6 +18,7 @@ const router = useRouter();
 </template>
 
 <style scoped>
+.nf-code { font-size: var(--fs-3xl); color: var(--cp-text-dim); }
 .nf {
   display: flex;
   align-items: center;

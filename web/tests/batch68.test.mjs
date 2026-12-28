@@ -52,6 +52,10 @@ test('BackupFiles 列表读取失败显示第三态', () => {
   const s = read('views/BackupFiles.vue');
   assert.match(s, /const loadFailed = ref\(''\);/);
   assert.match(s, /loadFailed\.value = e\.message \|\| '备份文件列表读取失败';/);
+  assert.match(s, /v-if="totals\.count"[^>]*>\s*共 {{ totals\.count }}/,
+    '读取失败时不能把未取到的列表汇总成 0 份');
+  assert.match(s, /v-if="loadFailed && files\.length"/,
+    '刷新失败后仍显示上次的列表时需要标明数据来源');
   assert.ok(s.includes(`loadFailed ? '备份文件列表读取失败，点上方「刷新」重试'`),
     'EmptyBox 没接上读取失败第三态');
 });

@@ -4,7 +4,7 @@ defineProps<{ text?: string; hint?: string }>();
 
 <template>
   <div class="eb" role="status">
-    <svg width="38" height="38" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" opacity="0.65" aria-hidden="true">
+    <svg width="32" height="32" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" opacity="0.65" aria-hidden="true">
       <rect x="6" y="10" width="36" height="28" rx="3" />
       <path d="M6 18h36M14 27h10" />
     </svg>

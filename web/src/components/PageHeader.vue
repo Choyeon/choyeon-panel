@@ -18,16 +18,16 @@ defineProps<{ title: string; sub?: string }>();
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: 18px;
+  margin-bottom: var(--space-4);
   flex-wrap: wrap;
 }
-.ph-main { min-width: 0; flex: 1 1 220px; }
+.ph-main { min-width: 0; flex: 1 1 280px; }
 .ph-title {
   margin: 0;
   font-size: var(--fs-xl);
   line-height: 1.4;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  text-wrap: balance;
   color: var(--cp-text-strong);
   overflow-wrap: anywhere;
 }
@@ -49,10 +49,12 @@ defineProps<{ title: string; sub?: string }>();
 }
 .ph-actions > :deep(.n-tag) { max-width: 100%; height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .ph-title { font-size: var(--fs-title); }
+  .ph-title { font-size: 20px; }
   .ph-sub { font-size: var(--fs-xs); }
   .ph-main { flex-basis: auto; }
   .ph { gap: var(--space-3); margin-bottom: var(--space-4); }
-  .ph-actions { justify-content: flex-start; }
+  .ph-actions { width: 100%; justify-content: flex-start; }
+  .ph-actions > :deep(.n-input) { min-width: 0; flex: 1 1 160px; }
+  .ph-actions > :deep(.n-select) { min-width: 0; flex: 1 1 108px; }
 }
 </style>

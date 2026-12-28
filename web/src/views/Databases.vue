@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, h } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, h } from 'vue';
 import {
   NTabs, NTabPane, NDataTable, NSpace, NModal, NInput, NForm, NFormItem,
   NPopconfirm, NCard, NText, NTag, useMessage, NIcon, NGrid, NGridItem, NSkeleton,
@@ -40,7 +40,7 @@ const showPwd = ref(false);
 const pwdTarget = ref('');
 const pwdValue = ref('');
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 async function load() {
   const id = ++loadId;
@@ -71,14 +71,14 @@ const dbCols: any[] = [
     title: '数据库', key: 'name', minWidth: 180,
     render: (r: any) =>
       h('div', { class: 'cell-main' }, [
-        h('span', { class: 'cell-ico' }, [h(NIcon, { component: icons.CubeOutline, size: 17, color: 'var(--cp-brand-soft)' })]),
-        h('div', { class: 'cell-txt' }, [h('span', { class: 'cell-name', title: r.name }, r.name), h('div', { class: 'cell-sub cp-prose', title: `owner: ${r.owner}` }, `owner: ${r.owner}`)]),
+        h('span', { class: 'cell-ico' }, [h(NIcon, { component: icons.CubeOutline, size: 16, color: 'var(--cp-text-dim)' })]),
+        h('div', { class: 'cell-txt' }, [h('span', { class: 'cell-name', title: r.name }, r.name), h('div', { class: 'cell-sub cp-prose' }, `所有者 ${r.owner ?? '—'}`)]),
       ]),
   },
-  { title: '大小', key: 'size', width: 96, render: (r: any) => h('span', { class: 'mono-dim' }, r.size) },
+  { title: '大小', key: 'size', width: 96, align: 'right', render: (r: any) => h('span', { class: 'mono-dim' }, r.size ?? '—') },
   {
-    title: '连接数', key: 'conns', width: 88,
-    render: (r: any) => h('span', { class: 'vchip' }, `${r.conns} conn`),
+    title: '连接数', key: 'conns', width: 88, align: 'right',
+    render: (r: any) => h('span', { class: 'mono-dim cp-break' }, String(r.conns ?? '—')),
   },
   {
     title: '操作', key: 'ops', width: 70, align: 'center', fixed: 'right' as const,
@@ -99,7 +99,7 @@ const roleCols: any[] = [
       ]),
   },
   { title: '登录', key: 'login', width: 88, render: (r: any) => h('span', { class: 'st ' + (r.login ? 'ok' : 'idle') }, [h('span', { class: 'dot ' + (r.login ? 'ok' : 'idle') }), r.login ? '可登录' : '仅组']) },
-  { title: 'Superuser', key: 'super', width: 92, render: (r: any) => (r.super ? h(NTag, { size: 'tiny', bordered: false, type: 'warning' }, () => 'SUPER') : h('span', { class: 'cell-sub' }, '—')) },
+  { title: '超级用户', key: 'super', width: 92, render: (r: any) => (r.super ? h(NTag, { size: 'small', bordered: false, type: 'warning' }, () => '是') : h('span', { class: 'cell-sub' }, '—')) },
   {
     title: '操作', key: 'ops', width: 110, align: 'center', fixed: 'right' as const,
     render: (r: any) =>
@@ -225,6 +225,11 @@ const tPk = ref<string[]>([]);
 const tTotal = ref(0);
 const tPage = ref(1);
 const tSize = ref(50);
+const compactScreen = window.matchMedia('(max-width: 640px)');
+const compactPages = ref(compactScreen.matches);
+const syncPages = () => { compactPages.value = compactScreen.matches; };
+compactScreen.addEventListener('change', syncPages);
+onBeforeUnmount(() => compactScreen.removeEventListener('change', syncPages));
 const tBusy = ref(false);
 const tFailed = ref('');
 const showRow = ref(false);
@@ -272,14 +277,14 @@ const sqlOptions = computed(() => {
   return o.some((x: any) => x.value === 'postgres') ? o : [{ label: 'postgres', value: 'postgres' }, ...o];
 });
 const browseCols: any[] = [
-  { title: '表', key: 'name', minWidth: 180, render: (r: any) => h('div', { class: 'cell-main' }, [h('span', { class: 'cell-ico' }, [h(NIcon, { component: icons.DocumentTextOutline, size: 15, color: 'var(--cp-brand-soft)' })]), h('div', { class: 'cell-txt' }, [h('span', { class: 'cell-name', title: r.name }, r.name), h('div', { class: 'cell-sub cp-prose', title: r.schema }, r.schema)])]) },
-  { title: '行数（估）', key: 'row_estimate', width: 110, render: (r: any) => h('span', { class: 'mono-dim' }, String(r.row_estimate ?? '—')) },
-  { title: '大小', key: 'size', width: 100, render: (r: any) => h('span', { class: 'vchip' }, r.size ?? '—') },
-  { title: '操作', key: 'go', width: 80, align: 'center', render: (r: any) => h(NButton, { text: true, size: 'small', type: 'primary', class: 'cp-op', onClick: () => pickTable(r) }, () => '查看数据') },
+  { title: '表', key: 'name', minWidth: 180, render: (r: any) => h('div', { class: 'cell-main' }, [h('span', { class: 'cell-ico' }, [h(NIcon, { component: icons.DocumentTextOutline, size: 16, color: 'var(--cp-text-dim)' })]), h('div', { class: 'cell-txt' }, [h('span', { class: 'cell-name', title: r.name }, r.name), h('div', { class: 'cell-sub cp-prose', title: r.schema }, r.schema)])]) },
+  { title: '估算行数', key: 'row_estimate', width: 112, align: 'right', render: (r: any) => h('span', { class: 'mono-dim' }, String(r.row_estimate ?? '—')) },
+  { title: '大小', key: 'size', width: 100, align: 'right', render: (r: any) => h('span', { class: 'mono-dim' }, r.size ?? '—') },
+  { title: '操作', key: 'go', width: 96, align: 'center', fixed: 'right', render: (r: any) => h(NButton, { text: true, size: 'small', type: 'primary', class: 'cp-op', onClick: () => pickTable(r) }, () => '查看数据') },
 ];
 const dataCols = computed<any[]>(() => [
   {
-    title: '操作', key: 'go', width: 60, fixed: 'left' as const, className: 'row-ops',
+    title: '操作', key: 'go', width: 68, fixed: 'left' as const, className: 'row-ops',
     render: (r: any) => h(NButton, { text: true, size: 'small', type: 'primary', class: 'cp-op', onClick: () => openRow(r, false) }, () => '查看'),
   },
   ...tCols.value.map((c: string) => ({
@@ -293,7 +298,7 @@ const keyCols: any[] = [
   { type: 'selection' },
   { title: 'Key', key: 'k', minWidth: 220, ellipsis: { tooltip: true }, render: (r: any) => h('span', { class: 'mono-dim' }, r.k) },
   {
-    title: '操作', key: 'go', width: 60, className: 'row-ops',
+    title: '操作', key: 'go', width: 68, fixed: 'right', className: 'row-ops',
     render: (r: any) => h(NButton, { text: true, size: 'small', type: 'primary', class: 'cp-op', onClick: () => inspectKey(r.k) }, () => '查看'),
   },
 ];
@@ -346,7 +351,13 @@ function rowProps(r: any) {
   };
 }
 function keyRowProps(r: any) {
-  return { class: 'cp-row-click', onClick: () => inspectKey(r.k) };
+  return {
+    class: 'cp-row-click',
+    onClick: (e: MouseEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('.row-ops, .n-checkbox, input')) return;
+      inspectKey(r.k);
+    },
+  };
 }
 function openRow(r: any, insert: boolean, focus: string | null = null) {
   rowInsert.value = insert;
@@ -358,15 +369,27 @@ function openRow(r: any, insert: boolean, focus: string | null = null) {
 // 快速切库时同样要认序号：先发的 pgTables 后到就会把 A 库的表名画在 B 库下面，
 // 用户点进去的是「B 库里的 A 表」，报的错看起来像权限问题。和 loadTableData 一个口径。
 let tablesSeq = 0;
-async function loadTables() {
-  const seq = ++tablesSeq;
+let tableSeq = 0;
+// 离开一张表就让未完成的读请求失效，避免打开下一张表时还在使用上一张表的字段。
+function leaveTable() {
+  ++tableSeq;
   curTable.value = null;
+  showRow.value = false;
+  rowModel.value = null;
   tRows.value = [];
   tCols.value = [];
   tColMeta.value = [];
   tPk.value = [];
+  tTotal.value = 0;
+  tBusy.value = false;
+  tFailed.value = '';
+}
+async function loadTables() {
+  const seq = ++tablesSeq;
+  leaveTable();
+  tables.value = [];
   tablesFailed.value = '';
-  if (!brDb.value) return;
+  if (!brDb.value) { tablesBusy.value = false; return; }
   tablesBusy.value = true;
   try {
     const r = await api.pgTables(brDb.value);
@@ -388,11 +411,11 @@ async function pickTable(t: any) {
 }
 // 连点翻页 / 快速切表时，先发的请求可能后到：不比对序号就会把当前页覆盖成
 // 上一个请求的结果（看到的是第 2 页的数据、页码却显示第 3 页）。
-let tableSeq = 0;
 async function loadTableData() {
   if (!brDb.value || !curTable.value) return;
   const seq = ++tableSeq;
   tBusy.value = true;
+  tRows.value = [];
   tFailed.value = '';
   try {
     const r = await api.pgTable(brDb.value, curTable.value.schema, curTable.value.name, tPage.value, tSize.value);
@@ -425,6 +448,8 @@ function onPage(p: number) {
 
 /* ---------- Redis 浏览器 ---------- */
 const rPattern = ref('*');
+const scannedPattern = ref<string | null>(null);
+const patternChanged = computed(() => scannedPattern.value !== null && scannedPattern.value !== (rPattern.value || '*'));
 const rKeys = ref<string[]>([]);
 const rCursor = ref('0');
 const rBusy = ref(false);
@@ -432,19 +457,31 @@ const rFailed = ref('');
 const rDetail = ref<any>(null);
 const rSel = ref<string[]>([]);
 const rDetailBusy = ref(false);
+const rDetailFailed = ref('');
 const deletingKeys = ref(false);
+let keySeq = 0;
 
 async function scanKeys(more = false) {
   // 「加载更多」连点会拿同一个 cursor 要两页，两份同样的键名都 append 进列表：
   // 键重复显示一遍，条数也对不上 r.dbsize。
-  if (rBusy.value) return;
+  if (rBusy.value || (more && (patternChanged.value || rCursor.value === '0'))) return;
   rBusy.value = true;
-  if (!more) rFailed.value = '';
+  if (!more) {
+    // 扫描结果、选中项、游标和详情属于同一次查询。
+    ++keySeq;
+    rDetailBusy.value = false;
+    rDetailFailed.value = '';
+    rDetail.value = null;
+    rSel.value = [];
+    rKeys.value = [];
+    rCursor.value = '0';
+    rFailed.value = '';
+    scannedPattern.value = rPattern.value || '*';
+  }
   try {
-    const r = await api.redisKeys(more ? rCursor.value : '0', rPattern.value || '*');
-    rKeys.value = more ? [...rKeys.value, ...(r.keys || [])] : (r.keys || []);
+    const r = await api.redisKeys(rCursor.value, scannedPattern.value ?? '*');
+    rKeys.value = [...new Set<string>([...rKeys.value, ...(r.keys || [])])];
     rCursor.value = r.cursor || '0';
-    if (!more && rDetail.value) rDetail.value = null;
   } catch (e: any) {
     // 只有第一页失败才让「已加载 N 个 key」作废：续页失败时屏幕上那批键名是真的读到的。
     if (!more) { rKeys.value = []; rFailed.value = e.message || 'key 扫描失败'; }
@@ -453,10 +490,11 @@ async function scanKeys(more = false) {
     rBusy.value = false;
   }
 }
-let keySeq = 0;
 async function inspectKey(k: string) {
   const seq = ++keySeq;
+  if (rDetail.value?.key !== k) rDetail.value = null;
   rDetailBusy.value = true;
+  rDetailFailed.value = '';
   try {
     const d = await api.redisKey(k);
     if (seq !== keySeq) return;
@@ -464,7 +502,7 @@ async function inspectKey(k: string) {
   } catch (e: any) {
     if (seq !== keySeq) return;
     rDetail.value = null;
-    msg.error(e.message);
+    rDetailFailed.value = e.message || '读取失败';
   } finally {
     if (seq === keySeq) rDetailBusy.value = false;
   }
@@ -493,7 +531,7 @@ async function delKeys(keys: string[]) {
 
 <template>
   <div>
-    <PageHeader title="数据库" sub="PostgreSQL 与 Redis 的库、角色、密码与轻量 SQL 控制台">
+    <PageHeader title="数据库" sub="管理 PostgreSQL 数据库、角色和密码，执行 SQL 或浏览 Redis 键值。">
       <template #actions>
         <NButton size="small" tertiary :loading="loading" :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
       </template>
@@ -501,11 +539,11 @@ async function delKeys(keys: string[]) {
 
     <NCard size="small" :content-style="{ padding: '0' }">
       <!-- show:lazy：五个标签各有一张大表，进页就全挂载等于一次性建五份 DOM；没点开的标签等点击时再挂。 -->
-      <NTabs type="line" animated display-directive="show:lazy" :tabs-padding="16" pane-style="padding: var(--space-4)">
-        <NTabPane name="pg" tab="PostgreSQL">
+      <NTabs type="line" animated :tabs-padding="16" pane-style="padding: var(--space-4)">
+        <NTabPane key="pg" name="pg" tab="PostgreSQL" display-directive="show:lazy">
           <NSpace vertical size="medium">
             <NSpace justify="space-between" align="center" style="width: 100%">
-              <span class="section-title"><NIcon :component="icons.ServerOutline" :size="15" color="var(--cp-brand-soft)" /> 数据库列表</span>
+              <span class="section-title"><NIcon :component="icons.ServerOutline" :size="16" color="var(--cp-text-dim)" /> 数据库列表</span>
               <NSpace :size="8">
                 <NButton v-if="isAdmin" size="small" type="primary" :icon="ico('AddOutline')" @click="showDb = true">新建数据库</NButton>
               </NSpace>
@@ -516,7 +554,7 @@ async function delKeys(keys: string[]) {
             </NDataTable>
 
             <NSpace justify="space-between" align="center" style="width: 100%; margin-top: var(--space-2)">
-              <span class="section-title"><NIcon :component="icons.KeyOutline" :size="15" color="var(--cp-warn)" /> 用户 / 角色</span>
+              <span class="section-title"><NIcon :component="icons.KeyOutline" :size="16" color="var(--cp-text-dim)" /> 用户与角色</span>
               <NButton v-if="isAdmin" size="small" :icon="ico('AddOutline')" @click="showRole = true">新建用户</NButton>
             </NSpace>
             <NDataTable size="small" :bordered="false" :loading="loading" :columns="roleColsV" :data="Array.isArray(roles) ? roles : []" :row-key="(r: any) => r.name" :max-height="320" :scroll-x="'auto'">
@@ -525,12 +563,11 @@ async function delKeys(keys: string[]) {
           </NSpace>
         </NTabPane>
 
-        <NTabPane v-if="isAdmin" name="sql" tab="SQL 控制台">
+        <NTabPane v-if="isAdmin" key="sql" name="sql" tab="SQL 控制台" display-directive="show:lazy">
           <NSpace vertical :size="12" style="width: 100%">
-            <NSpace align="center" :size="10">
+            <NSpace align="center" :size="8">
               <NText depth="3" style="font-size: var(--fs-xs)">执行库</NText>
               <NSelect v-model:value="sqlDb" :options="sqlOptions" size="small" style="width: 200px; max-width: 100%" placeholder="选择数据库" aria-label="SQL 执行的数据库" />
-              <NText depth="3" style="font-size: var(--fs-xs)">语句只在上面选中的库里执行</NText>
             </NSpace>
             <NInput
               v-model:value="sql" type="textarea" :autosize="{ minRows: 4, maxRows: 9 }"
@@ -538,54 +575,66 @@ async function delKeys(keys: string[]) {
               :input-props="{ class: 'mono', 'aria-label': 'SQL 语句', style: 'font-size: var(--fs-sm)' }"
               @keydown.ctrl.enter="runSql"
             />
-            <NSpace align="center">
-              <NButton type="primary" class="cp-press" :loading="sqlBusy" :disabled="sqlBusy" :icon="ico('PlayOutline')" @click="runSql">执行</NButton>
-              <NText depth="3" style="font-size: var(--fs-xs)">Ctrl+Enter 快速执行 · 以 postgres 超级用户连接 {{ sqlDb || 'postgres' }}，请谨慎操作</NText>
-            </NSpace>
+            <div class="db-tools">
+              <NButton type="primary" class="cp-press" :loading="sqlBusy" :disabled="sqlBusy || !sql.trim()" :icon="ico('PlayOutline')" @click="runSql">执行</NButton>
+              <span class="db-note"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 执行</span>
+              <span class="db-note">将以超级用户 postgres 在 {{ sqlDb || 'postgres' }} 中执行，请谨慎操作。</span>
+            </div>
             <div class="log-view" style="max-height: 380px" role="region" aria-live="polite" aria-label="SQL 执行结果">{{ sqlOut || '结果将显示在这里…' }}</div>
           </NSpace>
         </NTabPane>
 
-        <NTabPane name="browse" tab="PG 数据浏览">
+        <NTabPane key="browse" name="browse" tab="PG 数据浏览" display-directive="show:lazy">
           <NSpace vertical :size="12">
-            <NSpace align="center" :size="10" wrap>
-              <NText depth="3" style="font-size: var(--fs-xs)">数据库</NText>
+            <div class="db-tools">
+              <span class="db-note">数据库</span>
               <NSelect v-model:value="brDb" :options="dbOptions" size="small" style="width: 200px; max-width: 100%" placeholder="选择数据库" aria-label="浏览的数据库" @update:value="loadTables" />
-              <NText depth="3" style="font-size: var(--fs-xs)">{{ tablesCountText }}</NText>
-            </NSpace>
+              <span v-if="brDb && !tablesBusy" class="db-note" role="status">{{ tablesCountText }}</span>
+            </div>
             <NDataTable v-if="!curTable" size="small" :bordered="false" :columns="browseCols" :data="tables" :loading="tablesBusy" :row-key="(r: any) => `${r.schema}.${r.name}`" class="cp-tbl tbl-dbs-browse" max-height="var(--table-h)" :scroll-x="'auto'">
-              <template #empty><EmptyBox :text="brDb ? (tablesBusy ? '加载中…' : (tablesFailed ? unknownNote('表清单', tablesFailed) : '这个库里没有表')) : '先选择一个数据库'" /></template>
+              <template #empty>
+                <EmptyBox v-if="!brDb && dbError" text="数据库列表读取失败" :hint="dbError" />
+                <EmptyBox v-else :text="brDb ? (tablesBusy ? '正在读取表清单…' : (tablesFailed ? unknownNote('表清单', tablesFailed) : '这个库里没有表')) : '先选择一个数据库'">
+                  <NButton v-if="tablesFailed" size="small" tertiary @click="loadTables">重试</NButton>
+                </EmptyBox>
+              </template>
             </NDataTable>
             <template v-else>
-              <NSpace align="center" :size="10" wrap>
-                <NButton size="tiny" tertiary :icon="ico('ArrowBackOutline')" @click="curTable = null">表列表</NButton>
-                <NTag size="small" :bordered="false" type="info">{{ curTable.schema }}.{{ curTable.name }}</NTag>
-                <NText depth="3" style="font-size: var(--fs-xs)">{{ rowsCountText }} · 点击任意行{{ isAdmin ? '查看/编辑' : '查看详情' }}</NText>
-                <NButton size="tiny" tertiary :icon="ico('RefreshOutline')" @click="loadTableData">刷新</NButton>
-                <NButton v-if="isAdmin" size="tiny" type="primary" tertiary :icon="ico('AddOutline')" :disabled="!tColMeta.length" @click="openRow(null, true)">新增行</NButton>
-                <NPagination v-model:page="tPage" :page-count="Math.max(1, Math.ceil(tTotal / tSize))" :page-size="tSize" size="small" :show-quick-jumper="false" @update:page="onPage" />
-              </NSpace>
+              <div class="db-tools">
+                <NButton size="small" tertiary :icon="ico('ArrowBackOutline')" @click="leaveTable">表列表</NButton>
+                <span class="table-name">{{ curTable.schema }}.{{ curTable.name }}</span>
+                <NButton size="small" tertiary :icon="ico('RefreshOutline')" :loading="tBusy" @click="loadTableData">刷新</NButton>
+                <NButton v-if="isAdmin" size="small" type="primary" :icon="ico('AddOutline')" :disabled="tBusy || !!tFailed || !tColMeta.length" @click="openRow(null, true)">新增行</NButton>
+              </div>
+              <div v-if="tRows.length || tTotal > tSize" class="db-tools table-pages">
+                <span v-if="tRows.length" class="db-note">{{ rowsCountText }} · 点击任意行{{ isAdmin ? '查看或编辑' : '查看详情' }}</span>
+                <NPagination v-if="tTotal > tSize" v-model:page="tPage" :simple="compactPages" :page-count="Math.ceil(tTotal / tSize)" :page-size="tSize" size="small" :show-quick-jumper="false" @update:page="onPage" />
+              </div>
               <NDataTable size="small" :bordered="false" :columns="dataCols" :data="tRows" :loading="tBusy" class="cp-tbl tbl-dbs-data" :max-height="'var(--table-h)'" :row-key="(r: any) => r._ctid" :row-props="rowProps" :scroll-x="'auto'">
-                <template #empty><EmptyBox :text="tFailed ? unknownNote('表数据', tFailed) : '这张表没有数据'" /></template>
+                <template #empty>
+                  <EmptyBox v-if="tBusy" text="正在读取表数据…" />
+                  <EmptyBox v-else :text="tFailed ? unknownNote('表数据', tFailed) : '这张表没有数据'" />
+                </template>
               </NDataTable>
             </template>
           </NSpace>
         </NTabPane>
 
-        <NTabPane name="rbr" tab="Redis 浏览器">
+        <NTabPane key="rbr" name="rbr" tab="Redis 浏览器" display-directive="show:lazy">
           <NSpace vertical :size="12">
-            <NSpace align="center" :size="8" wrap>
-              <NInput v-model:value="rPattern" size="small" placeholder="匹配模式，如 session:*" style="width: 220px; max-width: 100%" :input-props="{ 'aria-label': 'Redis key 匹配模式', class: 'mono' }" @keyup.enter="scanKeys(false)" />
+            <div class="db-tools">
+              <NInput v-model:value="rPattern" size="small" placeholder="匹配模式，如 cache:*" class="pattern" :disabled="deletingKeys || rBusy" :input-props="{ 'aria-label': 'Redis key 匹配模式', class: 'mono' }" @keyup.enter="scanKeys(false)" />
               <NButton size="small" type="primary" :loading="rBusy" :disabled="rBusy || deletingKeys" :icon="ico('SearchOutline')" @click="scanKeys(false)">扫描</NButton>
-              <NButton v-if="rCursor !== '0'" size="small" tertiary :loading="rBusy" :disabled="deletingKeys" :icon="ico('RefreshCircleOutline')" @click="scanKeys(true)">加载更多</NButton>
-              <NText depth="3" style="font-size: var(--fs-xs)">{{ keysCountText }}</NText>
+              <NButton v-if="rCursor !== '0' && !patternChanged" size="small" tertiary :loading="rBusy" :disabled="deletingKeys" :icon="ico('RefreshCircleOutline')" @click="scanKeys(true)">加载更多</NButton>
+              <span v-if="patternChanged" class="db-note" role="status">匹配模式已更改，请重新扫描。</span>
+              <span v-else-if="scannedPattern !== null && !rBusy && !rFailed" class="db-note" role="status">{{ keysCountText }}</span>
               <NPopconfirm v-if="isAdmin && rSel.length" @positive-click="delKeys(rSel)">
                 <template #trigger>
-                  <NButton size="small" tertiary type="error" :loading="deletingKeys" :disabled="deletingKeys || rBusy" :icon="ico('TrashOutline')">删除选中（{{ rSel.length }}）</NButton>
+                  <NButton size="small" tertiary type="error" :loading="deletingKeys" :disabled="deletingKeys || rBusy || patternChanged" :icon="ico('TrashOutline')">删除选中（{{ rSel.length }}）</NButton>
                 </template>
                 删除这 {{ rSel.length }} 个 key？UNLINK 异步回收，不可恢复。
               </NPopconfirm>
-            </NSpace>
+            </div>
             <div class="rbr-flex">
               <div class="rk-list">
                 <NDataTable
@@ -600,23 +649,30 @@ async function delKeys(keys: string[]) {
                   :max-height="380"
                   :scroll-x="'auto'"
                 >
-                  <template #empty><EmptyBox :text="rBusy ? '扫描中…' : '没有匹配的 key（SCAN 从 0 开始，可换模式再试）'" /></template>
+                  <template #empty>
+                    <EmptyBox v-if="rBusy" text="正在扫描…" />
+                    <EmptyBox v-else-if="scannedPattern === null" text="输入匹配模式后点击“扫描”" hint="使用 * 匹配所有键。" />
+                    <EmptyBox v-else-if="rFailed" text="Redis 扫描失败" :hint="rFailed" />
+                    <EmptyBox v-else-if="rCursor !== '0'" text="本批次未找到匹配的键" hint="点击“加载更多”继续扫描。" />
+                    <EmptyBox v-else text="没有匹配的键" hint="更换匹配模式后重新扫描。" />
+                  </template>
                 </NDataTable>
               </div>
               <RedisKeyPanel
-                v-if="rDetail" :detail="rDetail" :busy="rDetailBusy"
+                v-if="rDetail" :key="rDetail.key" :detail="rDetail" :reading="rDetailBusy"
                 @refresh="refreshDetail" @deleted="(k: string) => delKeys([k])"
               />
               <NSkeleton v-else-if="rDetailBusy" height="220px" class="cp-shimmer" style="flex: 1 1 340px; border-radius: var(--radius-lg)" />
+              <EmptyBox v-else-if="rDetailFailed" class="rk-detail" text="键详情读取失败" :hint="rDetailFailed" />
               <div v-else-if="rKeys.length" class="rk-hint">
-                <NIcon :component="icons.EyeOutline" :size="18" color="var(--cp-text-mute)" />
-                <span>点击左侧任意 key 查看并编辑内容</span>
+                <NIcon :component="icons.EyeOutline" :size="16" color="var(--cp-text-mute)" />
+                <span>选择一个键查看详情</span>
               </div>
             </div>
           </NSpace>
         </NTabPane>
 
-        <NTabPane name="redis" tab="Redis">
+        <NTabPane key="redis" name="redis" tab="Redis" display-directive="show:lazy">
           <EmptyBox v-if="redis?.error" :text="`Redis 连接失败：${redis.error}`" />
           <template v-else-if="redis">
             <!-- 手机档两列小卡各 ~150px，「standalone / 面板密码」这类组合值被折得没法读；
@@ -650,7 +706,7 @@ async function delKeys(keys: string[]) {
       <NForm label-placement="left" label-width="70">
         <NSpace vertical :size="12">
           <NFormItem label="名称"><NInput v-model:value="dbForm.name" placeholder="小写/下划线" :input-props="{ 'aria-label': '数据库名称' }" /></NFormItem>
-          <NFormItem label="Owner"><NInput v-model:value="dbForm.owner" placeholder="可选，已存在的角色" :input-props="{ 'aria-label': '数据库属主角色' }" /></NFormItem>
+          <NFormItem label="所有者"><NInput v-model:value="dbForm.owner" placeholder="可选，已存在的角色" :input-props="{ 'aria-label': '数据库属主角色' }" /></NFormItem>
           <NButton type="primary" block class="cp-press" :loading="pgBusy === `createDb:${dbForm.name}`" :disabled="pgBusy !== null" :icon="ico('AddOutline')" @click="createDb">创建</NButton>
         </NSpace>
       </NForm>
@@ -684,9 +740,20 @@ async function delKeys(keys: string[]) {
 </template>
 
 <style scoped>
+.db-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.db-tools > * { max-width: 100%; }
+.db-note { font-size: var(--fs-sm); color: var(--cp-text-dim); overflow-wrap: anywhere; }
+.db-note kbd { font: inherit; font-family: var(--font-mono); border: 1px solid var(--cp-border); border-radius: var(--radius-sm); padding: 0 4px; }
+.table-name { flex: 1 1 200px; color: var(--cp-text-strong); font: 600 var(--fs-md)/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.table-pages { justify-content: space-between; }
+.pattern { flex: 0 1 220px; }
+@media (max-width: 640px) {
+  .pattern { flex: 1 1 144px; }
+  .table-name { flex-basis: calc(100% - 108px); }
+}
 .rstat :deep(.n-card__content) { padding: var(--space-3) var(--space-4); }
 .rk { font-size: var(--fs-2xs); color: var(--cp-text-mute); margin-bottom: var(--space-1); }
-.rv { font-size: var(--fs-lg); font-weight: 600; color: var(--cp-text); }
+.rv { font-size: 20px; font-weight: 600; line-height: 1.4; color: var(--cp-text-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* 窄容器（侧栏展开/窗口收窄）下 key 列表与详情上下堆叠，避免横向溢出裁切 */
 .rbr-flex { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .rk-list { flex: 1 1 320px; min-width: 0; }

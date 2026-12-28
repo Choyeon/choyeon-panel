@@ -107,5 +107,5 @@ defineExpose({ acceptParams });
 <style scoped>
 /* 1Panel 的被操作对象名单就是 ul + li，长名字要能换行而不是撑破弹窗 */
 .cp-opd-msg { margin: 0; font-size: var(--fs-sm); color: var(--cp-text); }
-.cp-opd-names { max-height: min(280px, 35dvh); overflow-y: auto; margin: 6px 0 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--cp-text-strong); word-wrap: break-word; }
+.cp-opd-names { max-height: min(280px, 35dvh); overflow-y: auto; margin: 8px 0 0; padding-left: 20px; font-size: var(--fs-sm); color: var(--cp-text-strong); word-wrap: break-word; }
 </style>

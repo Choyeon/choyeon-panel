@@ -208,13 +208,13 @@ const filtered = computed(() => {
 
 <template>
   <div>
-    <PageHeader title="用户管理" sub="管理员可管理服务器和账号。只读账号可查看监控和应用状态。两步验证由用户在设置页自行管理。">
+    <PageHeader title="用户管理" sub="管理员可管理服务器和账号，只读用户可查看监控和应用状态。两步验证由用户在设置中管理。">
       <template #actions>
-        <NInput v-model:value="kw" placeholder="搜索用户名/昵称" :input-props="{ 'aria-label': '搜索用户名或昵称' }" size="small" clearable style="width: 180px; max-width: 100%">
+        <NInput v-model:value="kw" placeholder="用户名或昵称" :input-props="{ 'aria-label': '搜索用户名或昵称' }" size="small" clearable style="width: 180px; max-width: 100%">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
-        <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
-        <NButton size="small" type="primary" :disabled="creating" :icon="icon('AddOutline', 14)" @click="showUser = true">新建用户</NButton>
+        <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 16)" @click="reload">刷新</NButton>
+        <NButton size="small" type="primary" :disabled="creating" :icon="icon('AddOutline', 16)" @click="showUser = true">新建用户</NButton>
       </template>
     </PageHeader>
 
@@ -235,7 +235,7 @@ const filtered = computed(() => {
           <NFormItem label="角色">
             <NSelect v-model:value="userForm.role" :options="[{ label: '只读 viewer', value: 'viewer' }, { label: '管理员 admin', value: 'admin' }]" aria-label="用户角色" />
           </NFormItem>
-          <NButton type="primary" block class="cp-press" :loading="creating" :disabled="creating" :icon="icon('AddOutline', 14)" @click="createUser">创建</NButton>
+          <NButton type="primary" block class="cp-press" :loading="creating" :disabled="creating" :icon="icon('AddOutline', 16)" @click="createUser">创建</NButton>
         </NSpace>
       </NForm>
     </NModal>
@@ -246,7 +246,7 @@ const filtered = computed(() => {
         <NInput v-model:value="resetPwd" type="password" show-password-on="click" :placeholder="`新密码（${PASSWORD_HINT}）`" :maxlength="PASSWORD_MAX_LENGTH" :input-props="{ 'aria-label': '新密码' }" @keyup.enter="confirmReset" />
         <NSpace justify="end">
           <NButton tertiary @click="showReset = false">取消</NButton>
-          <NButton type="primary" class="cp-press" :loading="resetting" :disabled="resetting" :icon="icon('SaveOutline', 14)" @click="confirmReset">确认重置</NButton>
+          <NButton type="primary" class="cp-press" :loading="resetting" :disabled="resetting" :icon="icon('SaveOutline', 16)" @click="confirmReset">确认重置</NButton>
         </NSpace>
       </NSpace>
     </NModal>

@@ -25,15 +25,15 @@ const unitOptions = [
     <PageHeader title="面板日志" sub="实时查看面板与系统服务的 journalctl 日志。">
       <template #actions>
         <NSpace align="center" :size="8">
-          <NIcon :component="icons.CubeOutline" :size="15" color="var(--cp-text-mute)" />
-          <NSelect v-model:value="unit" size="small" style="width: 260px; max-width: 100%" :options="unitOptions" aria-label="选择日志来源服务" />
+          <NIcon :component="icons.CodeSlashOutline" :size="16" color="var(--cp-text-mute)" />
+          <NSelect v-model:value="unit" size="small" style="width: min(260px, calc(100vw - 64px))" :options="unitOptions" aria-label="选择日志来源服务" />
         </NSpace>
       </template>
     </PageHeader>
 
     <NCard size="small">
       <NText depth="3" style="font-size: var(--fs-xs); display: block; margin-bottom: var(--space-3)">
-        日志按时间正序滚动，「暂停跟踪」可回看历史；切换服务会重新拉取所选行数。
+        日志按时间顺序显示。暂停跟踪可回看历史，切换服务后按所选行数重新加载。
       </NText>
       <LogStream :key="unit" :url-path="`/system/services/${unit}/logs`" :height="logHeight" />
     </NCard>

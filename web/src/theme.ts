@@ -16,14 +16,14 @@ const lightSemantic = {
 
 const surfaces = {
   dark: {
-    bg: '#101722', card: '#182230', soft: '#202d3e', hover: '#233349',
-    border: '#2b3a4e', control: '#445670', text1: '#f1f5fc', text2: '#ced8e7',
-    text3: '#a6b5cb', placeholder: '#95a7bf', disabled: '#788ba7',
+    bg: '#121417', card: '#1b1e23', soft: '#24282f', hover: '#292e36',
+    border: '#30353d', control: '#464e59', text1: '#f1f3f6', text2: '#c7cdd6',
+    text3: '#a4aebb', placeholder: '#a4aebb', disabled: '#78828f',
   },
   light: {
-    bg: '#f4f7fb', card: '#ffffff', soft: '#f6f8fc', hover: '#edf4ff',
-    border: '#e1e7f0', control: '#cbd5e3', text1: '#17243a', text2: '#394b64',
-    text3: '#566780', placeholder: '#64748b', disabled: '#8592a6',
+    bg: '#f5f6f8', card: '#ffffff', soft: '#f7f8fa', hover: '#eef1f5',
+    border: '#e0e4ea', control: '#c8cfd9', text1: '#171d26', text2: '#364152',
+    text3: '#596576', placeholder: '#626e7c', disabled: '#8592a6',
   },
 };
 
@@ -39,7 +39,7 @@ const surfaces = {
    文字色仍走 naive 的变量（--n-item-text-color 等），naive 运行时注入的 style 排在
    构建 CSS 之后，同权重时它赢，颜色就别在 CSS 里跟它抢。 */
 const menuFor = (p: typeof darkSemantic): GlobalThemeOverrides['Menu'] => ({
-  itemHeight: '42px',
+  itemHeight: '36px',
   borderRadius: '8px',
   color: 'rgba(0,0,0,0)',
   itemColorHover: 'transparent',
@@ -66,21 +66,21 @@ function panelTheme(p: typeof darkSemantic, s: typeof surfaces.light): GlobalThe
       bodyColor: s.bg, cardColor: s.card, modalColor: s.card, popoverColor: s.card,
       inputColor: s.card, borderColor: s.control, dividerColor: s.border,
       tableColor: s.card, tableHeaderColor: s.soft, tableColorHover: s.hover,
-      borderRadius: '7px', borderRadiusSmall: '5px',
-      fontFamily: "'Inter','PingFang SC','HarmonyOS Sans SC','Microsoft YaHei',system-ui,sans-serif",
+      borderRadius: '8px', borderRadiusSmall: '4px',
+      fontFamily: 'var(--font-ui)', fontFamilyMono: 'var(--font-mono)', lineHeight: '1.6',
     },
     Card: {
       borderRadius: '12px', borderColor: s.border, color: s.card,
-      titleFontWeight: '600', paddingSmall: '16px 18px',
+      titleFontWeight: '600', paddingSmall: '16px 20px',
     },
     DataTable: {
-      thColor: s.soft, thFontWeight: '600', thTextColor: s.text2, tdColor: s.card,
+      thColor: s.soft, thFontWeight: '500', thTextColor: s.text2, tdColor: s.card,
       tdColorHover: s.hover, borderColor: s.border, borderRadius: '8px',
-      tdPaddingSmall: '10px 12px', thPaddingSmall: '11px 12px',
+      tdPaddingSmall: '8px 12px', thPaddingSmall: '8px 12px',
     },
-    Tag: { borderRadius: '5px' },
-    Button: { fontWeight: '500', heightSmall: '32px', borderRadiusSmall: '7px' },
-    Input: { color: s.card, borderRadius: '7px', heightSmall: '32px' },
+    Tag: { borderRadius: '4px' },
+    Button: { fontWeight: '500', heightSmall: '32px', borderRadiusSmall: '8px' },
+    Input: { color: s.card, borderRadius: '8px', heightSmall: '32px' },
     Layout: {
       color: s.bg, siderColor: s.card, siderBorderColor: s.border,
       headerColor: s.card, headerBorderColor: s.border,

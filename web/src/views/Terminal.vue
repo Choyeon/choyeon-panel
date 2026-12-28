@@ -147,7 +147,7 @@ onMounted(() => {
   term = new Terminal({
     cursorBlink: true,
     fontSize: 13,
-    fontFamily: "'JetBrains Mono','Fira Code',monospace",
+    fontFamily: cssVar('--font-mono', 'monospace'),
     theme: termTheme(),
     // 中文/全角字符按 2 列宽渲染，否则中文输出会出现字符重叠错位
     unicodeVersion: '11',
@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <PageHeader title="网页终端" sub="root shell · 所有操作即时生效且无二次确认，请谨慎执行">
+    <PageHeader title="网页终端" sub="命令以 root 权限立即执行，不会再次确认。">
       <template #actions>
         <span class="st" :class="connected ? 'ok' : disconnected ? 'err' : 'idle'">
           <span class="dot" :class="connected ? 'ok' : disconnected ? 'err' : 'idle'"></span>
@@ -222,12 +222,8 @@ onBeforeUnmount(() => {
 
     <div class="term-wrap cp-tbl">
       <div class="term-bar">
-        <span class="tdot" aria-hidden="true" style="background: var(--cp-err)"></span>
-        <span class="tdot" aria-hidden="true" style="background: var(--cp-warn)"></span>
-        <span class="tdot" aria-hidden="true" style="background: var(--cp-ok)"></span>
-        <NSpace align="center" :size="6" style="margin-left: var(--space-3); color: var(--cp-text-dim); font-size: var(--fs-xs)">
-          <NIcon :component="icons.TerminalOutline" :size="13" /> root@choyeon — 面板终端
-        </NSpace>
+        <NIcon :component="icons.TerminalOutline" :size="16" aria-hidden="true" />
+        <span class="mono">root shell</span>
       </div>
       <div ref="host" class="term-host" aria-label="终端输出区" role="region"></div>
       <div class="term-cmd">
@@ -238,11 +234,11 @@ onBeforeUnmount(() => {
           :input-props="{ class: 'mono', 'aria-label': '终端命令输入框' }"
           @keydown="onCommandKey"
         >
-          <template #prefix><NIcon :component="icons.TerminalOutline" :size="14" /></template>
+          <template #prefix><NIcon :component="icons.TerminalOutline" :size="16" /></template>
         </NInput>
         <div class="term-actions">
           <NButton size="small" tertiary @click="pasteToInput">
-            <template #icon><NIcon :component="icons.CopyOutline" :size="15" /></template>
+            <template #icon><NIcon :component="icons.CopyOutline" :size="16" /></template>
             粘贴
           </NButton>
           <NButton size="small" type="primary" :disabled="!cmd || !connected" @click="submitCmd">执行</NButton>
@@ -258,16 +254,17 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--cp-code-bg);
-  box-shadow: var(--shadow-card);
 }
 .term-bar {
   display: flex;
   align-items: center;
   padding: var(--space-2) var(--space-4);
-  background: var(--cp-hover);
+  gap: var(--space-2);
+  color: var(--cp-text-dim);
+  font-size: var(--fs-sm);
+  background: var(--cp-bg-1);
   border-bottom: 1px solid var(--cp-border);
 }
-.tdot { width: 11px; height: 11px; border-radius: 50%; margin-right: var(--space-2); display: inline-block; }
 .term-host {
   /* 外壳用 .cp-tbl 算好的 --table-h，这里再扣掉标题栏（36）与命令输入行（58）+ 边框 */
   height: calc(var(--table-h) - 96px);

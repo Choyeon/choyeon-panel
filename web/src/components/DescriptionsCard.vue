@@ -75,7 +75,7 @@ const { copy } = useCopy();
 .dsc-row { display: grid; min-width: 0; }
 .dsc-row + .dsc-row { border-top: 1px solid var(--cp-border); }
 .dsc-k {
-  background: var(--cp-bg-soft); color: var(--cp-text-dim); font-size: var(--fs-xs);
+  background: var(--cp-bg-soft); color: var(--cp-text-dim); font-size: var(--fs-sm);
   padding: var(--space-2) var(--space-3);
   /* label 一 ellipsis 就等于这个值没有名字：窄屏那列是 40%（约 102px），而「构建产物目录
      （monorepo 子目录）」这类要到 153px，手机上没 hover、也就没有 title 可看。
@@ -85,14 +85,14 @@ const { copy } = useCopy();
   display: flex; align-items: center;
 }
 .dsc-v-cell {
-  padding: var(--space-2) var(--space-3); min-width: 0; display: flex; align-items: center; gap: 2px;
+  padding: var(--space-2) var(--space-3); min-width: 0; display: flex; align-items: center; gap: 4px;
   border-left: 1px solid var(--cp-border);
 }
 .dsc-text { min-width: 0; word-break: break-all; white-space: normal; color: var(--cp-text); }
 .dsc-text.mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
-.dsc-eye { margin-left: 6px; flex-shrink: 0; }
+.dsc-eye { margin-left: 4px; flex-shrink: 0; }
 /* 竖排（商店详情那种）：label 在上、值在下，单列 */
-.dsc-v .dsc-row { grid-template-columns: minmax(0, 1fr); }
+.dsc-row.dsc-v { grid-template-columns: minmax(0, 1fr); }
 .dsc-v .dsc-v-cell { border-left: none; border-top: 1px solid var(--cp-border); }
 .dsc-v .dsc-k { border-bottom: 0; }
 .dsc-empty { color: var(--cp-text-mute); }

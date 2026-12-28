@@ -119,10 +119,9 @@ onBeforeUnmount(close);
 <template>
   <div>
     <NSpace align="center" :size="8" wrap style="margin-bottom: var(--space-2)">
-      <NButton size="tiny" tertiary :icon="ico('RefreshOutline')" @click="refresh">刷新</NButton>
+      <NButton size="small" tertiary :icon="ico('RefreshOutline')" @click="refresh">刷新</NButton>
       <NButton
-        size="tiny"
-        :type="following ? 'warning' : 'success'"
+        size="small"
         tertiary
         :icon="ico(following ? 'PauseOutline' : 'PlayOutline')"
         @click="toggleFollow"
@@ -132,7 +131,7 @@ onBeforeUnmount(close);
       <NTooltip trigger="hover">
         <template #trigger>
           <NButton
-            size="tiny" circle quaternary
+            size="small" quaternary
             aria-label="复制全部日志" title="复制全部日志"
             :icon="ico('CopyOutline')"
             @click="copyAll"
@@ -141,7 +140,7 @@ onBeforeUnmount(close);
         复制全部日志
       </NTooltip>
       <NText depth="3" style="font-size: var(--fs-xs)">初始行数</NText>
-      <NInputNumber v-model:value="linesCount" size="tiny" style="width: 92px; max-width: 100%" :min="10" :max="maxLines"
+      <NInputNumber v-model:value="linesCount" size="small" style="width: 104px; max-width: 100%" :min="10" :max="maxLines"
                     placeholder="默认" :input-props="{ 'aria-label': '初始加载日志行数' }" @update:value="onCountChange" />
       <NText v-if="optsError" class="st warn" style="font-size: var(--fs-xs)" role="status">
         <span class="dot warn"></span>行数上限没取到，超出服务端上限的部分会被截断

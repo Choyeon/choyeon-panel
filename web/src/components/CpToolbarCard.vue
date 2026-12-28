@@ -23,15 +23,15 @@ defineProps<{ title?: string }>();
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-2);
   max-width: 100%;
   min-width: 0;
 }
-.cp-tool-head { justify-content: space-between; margin-bottom: 14px; }
+.cp-tool-head { justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .cp-tool-head:empty, .cp-tool-left:empty, .cp-tool-right:empty { display: none; }
 .cp-tool-right { margin-left: auto; }
 .cp-tool-title {
-  margin: 0 6px 0 0;
+  margin: 0 var(--space-2) 0 0;
   font-size: var(--fs-title);
   font-weight: 600;
   line-height: var(--lh-title);
@@ -41,7 +41,8 @@ defineProps<{ title?: string }>();
 .cp-tool-body { min-width: 0; }
 @media (max-width: 640px) {
   .cp-tool-right { margin-left: 0; flex: 1 1 100%; gap: 8px; }
-  .cp-tool-right > :deep(.n-input) { flex: 1 1 140px; min-width: 0; }
+  .cp-tool-right > :deep(.n-input) { flex: 1 1 144px; min-width: 0; }
+  .cp-tool-right > :deep(.n-select) { flex: 1 1 128px; min-width: 0; }
   .cp-tool-head { margin-bottom: 12px; }
 }
 </style>

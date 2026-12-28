@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, h, onMounted, ref, watch } from 'vue';
 import {
   NAlert, NCard, NDataTable, NDrawer, NDrawerContent, NForm, NFormItem, NIcon, NInput, NInputNumber, NModal, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui';
@@ -52,6 +52,8 @@ const saving = ref(false);
 const preview = ref<Preview | null>(null);
 const options = ref<Options>({ allowed: [], presets: [], units: [], note: '' });
 const showForm = ref(false);
+const formError = ref('');
+let formSeq = 0;
 const editing = ref<Task | null>(null);
 const logRow = ref<Task | null>(null);
 const drawerW = useDrawerWidth(0.5);
@@ -59,6 +61,7 @@ const drawerW = useDrawerWidth(0.5);
 // 手动执行写得出，被定时器唤醒的那一轮在 journald 里，只读 log_tail 会把"天天在跑"显示成"从未执行"。
 const logData = ref<RunLog | null>(null);
 const logLoading = ref(false);
+const logError = ref('');
 let logSeq = 0;
 // 正在跑的那一轮还没有退出码，按"执行中"显示，而不是空成"未执行"。
 const logStatusText = computed(() => (logData.value?.running ? '执行中…' : logData.value?.status || '—'));
@@ -123,7 +126,8 @@ const { anchor: tableAnchor, heightPx: tableH } = useTableHeight({ reserve: 16, 
 
 async function reload() {
   invalidateCache('cron:list');
-  return refresh().catch((e: any) => { err.value = e.message || String(e); });
+  // 读取失败由 listErr 展示，避免恢复后仍留下同一条写操作错误。
+  return refresh().catch(() => undefined);
 }
 
 // 1Panel TableSetting 自动刷新：0/5/10/30/60/120/300s，localStorage 记忆
@@ -134,21 +138,27 @@ watch(autoSec, (v) => { localStorage.setItem('cron-auto-refresh', String(v)); au
 onMounted(autoPoll.start);
 
 async function openCreate() {
+  ++formSeq;
   editing.value = null;
   form.value = { name: '', expr: '0 4 * * *', preset: 0, unit: '', lines: linesDefault.value, raw: null, enabled: true };
   preview.value = null;
   showForm.value = true;
-  err.value = '';
+  formError.value = '';
   await ensureOptions();
-  runPreview();
 }
 
 async function ensureOptions() {
-  if (options.value.presets?.length) return;
+  if (options.value.presets?.length) return true;
+  const seq = formSeq;
   try {
     options.value = (await loadOptions(true)) as Options;
+    return true;
   } catch (e: any) {
-    err.value = e.message || String(e);
+    if (seq !== formSeq) return false;
+    const message = `白名单读取失败：${e.message || String(e)}`;
+    if (showForm.value) formError.value = message;
+    else msg.error(message);
+    return false;
   }
 }
 
@@ -156,7 +166,9 @@ async function ensureOptions() {
 // logs 预设则从 --lines 里读回行数。对不上任何预设（历史数据、或白名单收紧后的残留）
 // 就进 raw 模式原样带着这条命令，而不是拿 presets[0] 去拼出一条完全不同的命令。
 async function openEdit(r: Task) {
-  await ensureOptions();
+  const seq = ++formSeq;
+  formError.value = '';
+  if (!await ensureOptions() || seq !== formSeq) return;
   const argv = r.argv_list || [];
   const presets = options.value.presets || [];
   const idx = presets.findIndex((p: any) => (p.argv || []).join(' ') === argv.slice(0, (p.argv || []).length).join(' '));
@@ -171,7 +183,6 @@ async function openEdit(r: Task) {
       name: r.name, expr: r.expr, preset: -1, unit: '', lines: linesDefault.value,
       raw: argv.slice(), enabled: !!r.enabled,
     };
-    err.value = '这条任务的命令不在当前白名单预设里，下面原样保留它要执行的内容；保存只会改名称与计划时间。';
   } else {
     const p = presets[idx];
     const base = (p.argv || []).length;
@@ -185,7 +196,6 @@ async function openEdit(r: Task) {
       enabled: !!r.enabled,
     };
   }
-  runPreview();
 }
 
 /** 从 argv 里取尾读行数，`--lines N` 与 `--lines=N` 都认；没写就用 CLI 之外的面板默认值。 */
@@ -199,23 +209,24 @@ function linesFromArgv(argv: string[]): number {
 
 // 表达式回显是人话而不是 OnCalendar：写 cron 的人想确认的是「每周一 4 点」，
 // 而不是再去查一遍 systemd 的日历语法。
-let previewTimer: number | null = null;
-function runPreview() {
-  if (previewTimer) clearTimeout(previewTimer);
-  previewTimer = window.setTimeout(async () => {
-    if (!form.value.expr.trim()) { preview.value = null; return; }
+// 修改表达式或关闭弹窗时，让旧预览和仍在途的响应一起失效。
+watch(() => showForm.value ? form.value.expr : null, (expr, _, onCleanup) => {
+  preview.value = null;
+  if (!expr?.trim()) return;
+  let current = true;
+  const timer = window.setTimeout(async () => {
     try {
-      preview.value = await req(`/cron/preview?expr=${encodeURIComponent(form.value.expr)}`);
+      const result = await req(`/cron/preview?expr=${encodeURIComponent(expr)}`);
+      if (current) preview.value = result;
     } catch (e: any) {
-      preview.value = { expr: form.value.expr, human: '', oncalendar: null, error: e.message || String(e) };
+      if (current) preview.value = { expr, human: '', oncalendar: null, error: e.message || String(e) };
     }
   }, 350);
-}
-watch(() => form.value.expr, runPreview);
+  onCleanup(() => { current = false; window.clearTimeout(timer); });
+});
 // 选了真实预设就退出「原样保留」模式，否则 raw 会一直压着 buildArgv，
 // 下拉换成什么都还是提交那条旧命令。
 watch(() => form.value.preset, (v) => { if (v >= 0) form.value.raw = null; });
-onBeforeUnmount(() => { if (previewTimer) clearTimeout(previewTimer); });
 
 function buildArgv(): string[] {
   if (form.value.raw) return form.value.raw.slice();
@@ -238,9 +249,9 @@ function clampLines(n: number) {
 }
 
 async function save() {
-  if (saving.value) return;
+  if (saving.value || !presetOpts.value.length) return;
   saving.value = true;
-  err.value = '';
+  formError.value = '';
   const body: any = {
     name: form.value.name.trim(),
     expr: form.value.expr.trim(),
@@ -254,7 +265,7 @@ async function save() {
     msg.success(editing.value ? `任务「${body.name}」已更新` : `任务「${body.name}」已创建`);
     await reload();
   } catch (e: any) {
-    err.value = e.message || String(e);
+    formError.value = e.message || String(e);
   } finally {
     saving.value = false;
   }
@@ -279,11 +290,15 @@ async function runNow(r: Task) {
     const done = `「${r.name}」执行完成：${res?.status || '已运行'}`;
     const note = res?.systemd_unknown ? unknownNote('重叠保护', res.systemd_unknown) : '';
     if (note) msg.warning(`${done}，但${note}——定时器这一轮是否同时在跑无法确认`, { duration: 9000 });
-    else msg.success(done);
+    else if (res?.status === 'ok') msg.success(done);
+    else if (res?.status) msg.error(done);
+    else msg.warning(done);
     if (seq !== logSeq) return;
     // 手动这一轮由面板当场捕获输出，直接放进抽屉，不必再回读 journald（那里没有它）。
     // 开始时间取刷新后的行：run 的响应里没有它，写死空串会让抽屉显示"未执行"。
-    const row = rows.value.find((i) => i.id === r.id);
+    const row = rows.value.find((i) => i.id === r.id && !listErr.value && i.last_source !== 'timer');
+    logError.value = '';
+    logLoading.value = false;
     logData.value = {
       unit: '', source: 'stored', start: row?.last_run || '', status: res?.status || '',
       running: false, log: res?.log || '', systemd_unknown: res?.systemd_unknown || '',
@@ -305,18 +320,25 @@ async function openLog(r: Task) {
   logRow.value = r;
   logData.value = null;
   logLoading.value = true;
-  err.value = '';
+  logError.value = '';
   try {
     const data = (await req(`/cron/${r.id}/log`, { timeout: 30000 })) as RunLog;
     if (seq !== logSeq) return;
     logData.value = data;
   } catch (e: any) {
     if (seq !== logSeq) return;
-    err.value = e.message || String(e);
-    logRow.value = null;
+    logError.value = e.message || String(e);
   } finally {
     if (seq === logSeq) logLoading.value = false;
   }
+}
+
+function closeLog() {
+  ++logSeq;
+  logRow.value = null;
+  logData.value = null;
+  logError.value = '';
+  logLoading.value = false;
 }
 
 async function toggle(r: Task, val: boolean) {
@@ -459,22 +481,25 @@ const cols: any[] = [
 
 <template>
   <div>
-    <NAlert v-if="err || listErr" type="error" :bordered="false" size="small" role="alert" style="margin-bottom: var(--space-3)">{{ err || listErr }}</NAlert>
+    <NAlert v-if="err" type="error" :bordered="false" size="small" role="alert" closable style="margin-bottom: var(--space-3)" @close="err = ''">{{ err }}</NAlert>
 
     <CpToolbarCard title="定时任务">
       <template #left>
-        <NButton v-if="isAdmin" size="small" type="primary" :icon="icon('AddOutline', 14)" @click="openCreate">新建任务</NButton>
+        <NButton v-if="isAdmin" size="small" type="primary" :icon="icon('AddOutline', 16)" @click="openCreate">新建任务</NButton>
       </template>
       <template #right>
         <NSelect v-model:value="autoSec" :options="AUTO_OPTS" size="small" style="width: 130px; max-width: 100%" aria-label="自动刷新间隔" />
-        <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
+        <NButton size="small" tertiary :loading="busy" :icon="icon('RefreshOutline', 16)" @click="reload">刷新</NButton>
       </template>
 
-      <NAlert type="info" :bordered="false" size="small" style="margin-bottom: var(--space-3)">
+      <div class="cp-context">
         {{ options.note || '定时任务以 root 直接执行固定参数，不经过 shell；不在白名单内的命令不会被保存。' }}
-        表达式渲染成 systemd timer，由 systemd 按计划执行；与备份任务的 timer 互不影响：备份仍走「备份」页的 keep 自动裁剪。
-      </NAlert>
+        systemd 定时器按计划运行任务。备份计划和保留份数在“备份”中单独管理。
+      </div>
 
+      <NAlert v-if="listErr" type="error" :bordered="false" size="small" role="alert" style="margin-bottom: var(--space-3)">
+        {{ listErr }}<span v-if="rows.length">。当前显示上次读取的执行记录。</span>
+      </NAlert>
       <NDataTable
         ref="tableAnchor"
         :columns="cols" :data="rows" size="small" :bordered="false" :loading="loading"
@@ -482,14 +507,15 @@ const cols: any[] = [
         :row-key="(r: Task) => r.id"
       >
         <template #empty>
-          <EmptyBox :text="(err || listErr) ? '定时任务获取失败，点上方「刷新」重试' : (isAdmin ? '还没有定时任务，点「新建任务」加一条' : '还没有定时任务')" />
+          <EmptyBox :text="loading ? '正在读取定时任务…' : listErr ? '定时任务获取失败，点上方「刷新」重试' : (isAdmin ? '暂无定时任务，可在上方新建' : '暂无定时任务')" />
         </template>
       </NDataTable>
     </CpToolbarCard>
 
     <NModal v-model:show="showForm" preset="card" :title="editing ? `编辑任务：${editing.name}` : '新建定时任务'" style="width: 640px; max-width: 94vw">
       <NSpace vertical :size="12">
-        <NForm label-placement="top" :show-feedback="false">
+        <NAlert v-if="formError" type="error" :bordered="false" role="alert">{{ formError }}</NAlert>
+        <NForm label-placement="top" :show-feedback="false" class="cr-form">
           <NCard size="small" title="基本信息" :bordered="true">
             <NSpace :size="12" align="start" style="width: 100%">
               <NFormItem label="任务名" style="flex: 1 1 220px; min-width: 0">
@@ -527,7 +553,7 @@ const cols: any[] = [
               <NSpace vertical :size="2" style="width: 100%">
                 <NSelect
                   v-model:value="form.preset" :options="presetOpts"
-                  :disabled="!presetOpts.length" placeholder="正在读取白名单…"
+                  :disabled="!presetOpts.length" :placeholder="formError && !presetOpts.length ? '白名单读取失败，请重新打开' : '正在读取白名单…'"
                 />
                 <span class="cp-help">白名单在服务端逐条校验（命令名、子命令、参数个数与取值范围），不合格会被拒绝且不会保存。</span>
               </NSpace>
@@ -559,30 +585,38 @@ const cols: any[] = [
           <NButton tertiary :disabled="saving" @click="showForm = false">返回</NButton>
           <NButton
             type="primary" class="cp-press" :loading="saving"
-            :disabled="saving || !form.name.trim() || !form.expr.trim() || (!!needUnit && !form.unit)"
+            :disabled="saving || !presetOpts.length || !form.name.trim() || !form.expr.trim() || (!!needUnit && !form.unit)"
             @click="save"
           >确定</NButton>
         </NSpace>
       </NSpace>
     </NModal>
 
-    <NDrawer :show="!!logRow" :width="drawerW" @update:show="(v: boolean) => { if (!v) { logRow = null; logData = null; } }">
-      <NDrawerContent :title="`最近一次输出 - ${logRow?.name || ''}`" closable>
-        <NSpace vertical :size="10" style="width: 100%">
-          <DescriptionsCard
-            :items="[
-              { label: '开始时间', value: logData?.start ? fmtDateTime(logData.start) : (logLoading ? '读取中…' : (logData?.systemd_unknown ? UNKNOWN_LABEL : '未执行')) },
-              { label: '状态', value: logStatusText },
-              { label: '来源', value: logData?.source === 'journal' ? 'systemd timer（journald）' : logData?.source === 'stored' ? '面板手动执行记录' : '—' },
-            ]"
-          />
-          <!-- 退到库里那一份是"退"，不是"查过了"：不说的话，界面等于把面板记的那一次
-               当成这台机器上唯一的一次，而 timer 那一轮（常常正是失败的那轮）只是读不到。 -->
-          <NAlert v-if="logData?.systemd_unknown" type="warning" :bordered="false" size="small">
-            {{ unknownNote('systemd 这一侧', logData.systemd_unknown) }}——这里只有面板自己那一份记录，定时器那一轮跑没跑过无法核对。
+    <NDrawer :show="!!logRow" :width="drawerW" @update:show="(v: boolean) => { if (!v) closeLog(); }">
+      <NDrawerContent :title="`最近一次输出 · ${logRow?.name || ''}`" closable>
+        <NSpace v-if="logRow" vertical :size="12" style="width: 100%">
+          <NButton size="small" tertiary :icon="icon('RefreshOutline', 16)" :loading="logLoading" :disabled="logLoading" @click="openLog(logRow)">重新读取</NButton>
+          <NAlert v-if="logError" type="error" :bordered="false" role="alert">
+            <span class="cp-break">输出读取失败。{{ logError }}</span>
           </NAlert>
-          <NAlert type="warning" :bordered="false" size="small">服务端已对口令/连接串做脱敏；面板手动执行的记录只保留最后 {{ keepBytes }} 字节，定时器那一轮读的是 journald。</NAlert>
-          <pre class="log-view log-drawer">{{ logLoading ? '读取中…' : (logData?.log || '（无输出）') }}</pre>
+          <span v-else-if="logLoading" class="cp-help" role="status">正在读取执行记录…</span>
+          <template v-else-if="logData">
+            <DescriptionsCard
+              label-width="32%"
+              :items="[
+                { label: '开始时间', value: logData.start ? fmtDateTime(logData.start) : (logData.systemd_unknown || logData.status || logData.running ? UNKNOWN_LABEL : '未执行') },
+                { label: '状态', value: logStatusText },
+                { label: '来源', value: logData?.source === 'journal' ? 'systemd timer（journald）' : logData?.source === 'stored' ? '面板手动执行记录' : '—' },
+              ]"
+            />
+            <!-- 退到库里那一份是"退"，不是"查过了"：不说的话，界面等于把面板记的那一次
+                 当成这台机器上唯一的一次，而 timer 那一轮（常常正是失败的那轮）只是读不到。 -->
+            <NAlert v-if="logData?.systemd_unknown" type="warning" :bordered="false" size="small">
+              {{ unknownNote('systemd 这一侧', logData.systemd_unknown) }}——这里只有面板自己那一份记录，定时器那一轮跑没跑过无法核对。
+            </NAlert>
+            <span class="cp-help">口令和连接串已脱敏。手动执行保留最后 {{ keepBytes }} 字节，定时执行读取 journald。</span>
+            <pre class="log-view log-drawer" tabindex="0" aria-label="定时任务输出">{{ logData.log || '（无输出）' }}</pre>
+          </template>
         </NSpace>
       </NDrawerContent>
     </NDrawer>
@@ -594,9 +628,10 @@ const cols: any[] = [
 <style scoped>
 /* `.cell-lastrun` 现在在 style.css 里：h() 生成的单元格拿不到本组件的 data-v 作用域，
    而备份页要复用同一个形状，规则写在 scoped 块里就只有这一页能用。 */
+.cr-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .cr-preview {
   display: flex; flex-direction: column; gap: 4px; min-height: 44px;
-  padding: var(--space-3); border: 1px solid var(--cp-border); border-radius: 8px;
+  padding: var(--space-3); border: 1px solid var(--cp-border); border-radius: var(--radius);
   background: var(--cp-code-bg);
 }
 </style>

@@ -46,7 +46,7 @@ const TYPE = {
 const TAG = { pass: 'healthy', warn: 'degraded', fail: 'unhealthy' } as const;
 const STATUS_LABEL: Record<string, string> = { pass: '全部通过', warn: '存在注意项', fail: '存在异常项' };
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 const total = computed(() => {
   const c = report.value?.counts;
@@ -195,9 +195,9 @@ onMounted(load);
     </PageHeader>
 
     <div class="doc-prompt">
-      <NAlert type="info" :bordered="false" class="doc-alert">
-        只读检查，不改任何配置；可自动修复的项目点「一键修复」，其余项目给出可复制的修复命令
-      </NAlert>
+      <p class="doc-alert">
+        自检只读取配置。支持自动修复的项目可点“一键修复”，其余项目可复制修复命令。
+      </p>
       <NButton text type="primary" size="small" :icon="ico('ArrowForwardOutline')" @click="router.push('/settings')">前往设置</NButton>
     </div>
 
@@ -274,7 +274,7 @@ onMounted(load);
 
 <style scoped>
 .doc-prompt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: var(--space-4); }
-.doc-alert { flex: 1 1 320px; min-width: 0; }
+.doc-alert { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--cp-text-dim); font-size: var(--fs-sm); }
 .doc-summary { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
 .doc-band {
   display: flex;
@@ -291,6 +291,7 @@ onMounted(load);
   transition: background-color var(--dur) var(--ease);
 }
 .doc-band :deep(.gauge) { width: 100%; }
+.doc-band:focus-visible { outline: 2px solid var(--cp-brand); outline-offset: -2px; }
 .doc-band:hover, .doc-band:focus-visible { background: var(--cp-hover); }
 .doc-pop { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .doc-pop-item { font-size: var(--fs-sm); color: var(--cp-text); }

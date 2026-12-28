@@ -88,7 +88,7 @@ function areaGradient(color: string) {
   return {
     type: 'linear' as const, x: 0, y: 0, x2: 0, y2: 1,
     colorStops: [
-      { offset: 0, color: rgbaOf(color, 0.32) },
+      { offset: 0, color: rgbaOf(color, 0.18) },
       { offset: 1, color: rgbaOf(color, 0) },
     ],
   };
@@ -116,21 +116,22 @@ function buildOption(animate: boolean) {
   const split = cssVar('--cp-line', '#eef1f7');
   const tipBg = cssVar('--cp-bg-1', '#ffffff');
   const tipText = cssVar('--cp-text', '#1f2329');
+  const axisLabel = { color: label, fontSize: 12, fontFamily: cssVar('--font-mono', 'monospace') };
   const hasSecond = props.series.some((s) => (s.axis ?? 0) !== 0);
   const yAxis: any[] = [
     {
       type: 'value',
       // 1Panel 的分割线是虚线，比实线更退后，曲线是主角
       splitLine: { lineStyle: { type: 'dashed', color: split } },
-      axisLabel: { color: label, fontSize: 11.5, formatter: fmtFn(props.yFmt) },
-      ...(props.yName ? { name: props.yName, nameTextStyle: { color: label, fontSize: 11.5 } } : {}),
+      axisLabel: { ...axisLabel, formatter: fmtFn(props.yFmt) },
+      ...(props.yName ? { name: props.yName, nameTextStyle: axisLabel } : {}),
     },
   ];
   if (hasSecond) {
     yAxis.push({
       type: 'value',
       splitLine: { show: false },
-      axisLabel: { color: label, fontSize: 11.5, formatter: fmtFn(props.y2Fmt) },
+      axisLabel: { ...axisLabel, formatter: fmtFn(props.y2Fmt) },
     });
   }
   return {
@@ -141,15 +142,15 @@ function buildOption(animate: boolean) {
     grid: {
       left: 8,
       right: hasSecond ? 8 : 26,
-      top: props.legend ? 28 : 14,
+      top: props.legend || props.yName ? 32 : 16,
       bottom: props.dataZoom ? 26 : 4,
       containLabel: true,
     },
     xAxis: {
       type: 'category', data: props.xs, boundaryGap: false,
       axisLine: { lineStyle: { color: axisLine } },
-      axisTick: { lineStyle: { color: axisLine } },
-      axisLabel: { color: label, fontSize: 11.5, showMaxLabel: true, hideOverlap: true },
+      axisTick: { show: false },
+      axisLabel: { ...axisLabel, showMaxLabel: true, hideOverlap: true },
     },
     yAxis,
     series: props.series.map((s) => {
@@ -161,7 +162,7 @@ function buildOption(animate: boolean) {
         yAxisIndex: s.axis ?? 0, data: s.data,
         // legend 的圆点取 itemStyle.color，只给 lineStyle 的话图例会掉回默认调色板色
         itemStyle: { color: col },
-        lineStyle: { width: s.thin ? 1.2 : 2, color: col },
+        lineStyle: { width: s.thin ? 1.5 : 2, type: s.thin ? 'dashed' : 'solid', color: col },
         areaStyle: s.area ? { color: areaGradient(s.color) } : undefined,
       };
     }),
@@ -169,14 +170,17 @@ function buildOption(animate: boolean) {
       trigger: 'axis', confine: true,
       backgroundColor: tipBg,
       borderColor: axisLine,
-      textStyle: { color: tipText, fontSize: 12 },
+      textStyle: { color: tipText, fontSize: 13, fontFamily: cssVar('--font-ui') },
+      padding: [8, 12],
+      axisPointer: { lineStyle: { color: label, type: 'dashed' } },
+      extraCssText: 'font-variant-numeric:tabular-nums;box-shadow:var(--shadow-pop);',
       ...(props.tipFmt ? { valueFormatter: (v: unknown) => props.tipFmt!(Number(v)) } : {}),
     },
     ...(props.legend
       ? {
           legend: {
-            show: true, top: 2, right: 4, itemWidth: 8, itemHeight: 8, icon: 'circle',
-            textStyle: { color: label, fontSize: 12 },
+            show: true, top: 2, right: 4, itemWidth: 20, itemHeight: 8, itemGap: 16,
+            textStyle: { color: label, fontSize: 12, fontFamily: cssVar('--font-ui') },
             // 不回填 selected 时，notMerge 重建等价于每次刷新都把用户的显隐选择抹掉
             ...(legendSelected ? { selected: legendSelected } : {}),
           },
@@ -188,7 +192,7 @@ function buildOption(animate: boolean) {
             {
               type: 'slider', height: 18, bottom: 2, start: zoom.start, end: zoom.end,
               borderColor: 'transparent', backgroundColor: split,
-              fillerColor: rgbaOf('--cp-brand', 0.12),
+              fillerColor: rgbaOf('--cp-brand', 0.08),
               dataBackground: { lineStyle: { width: 1, color: axisLine }, areaStyle: { color: axisLine } },
               selectedDataBackground: { lineStyle: { width: 1, color: cssVar('--cp-brand') }, areaStyle: { color: 'transparent' } },
               handleStyle: { color: cssVar('--cp-brand'), borderColor: cssVar('--cp-brand') },
@@ -201,7 +205,7 @@ function buildOption(animate: boolean) {
         }
       : {}),
     animation: animate,
-    animationDuration: 850,
+    animationDuration: 320,
     // as const：抽成函数后字面量会被推宽成 string，setOption 的 AnimationEasing 联合类型接不上
     animationEasing: 'cubicOut' as const,
   };

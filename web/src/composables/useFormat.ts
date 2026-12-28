@@ -6,6 +6,15 @@
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 
+/** 占比保留至多两位小数。极少数失败也不能把成功率显示成 100%。 */
+export function fmtShare(count: number, total: number): string {
+  if (!Number.isFinite(total) || !Number.isFinite(count) || total <= 0 || count < 0 || count > total) return '—';
+  const pct = count / total * 100;
+  if (count > 0 && pct < 0.01) return '<0.01%';
+  if (count < total && pct > 99.99) return '>99.99%';
+  return `${Number(pct.toFixed(2))}%`;
+}
+
 /** 十进制字节：0 → `0 B`，1536 → `1.5 KB`；非数字/负数/null（探测没读回来）→ `—` */
 export function fmtBytes(n: number | null | undefined): string {
   // null 必须先挡住：Number(null) 是 0，会让「systemd 没报 MemoryCurrent」「异地大小读不到」

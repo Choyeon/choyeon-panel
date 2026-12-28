@@ -53,7 +53,7 @@ const RESTORE_ROLLBACK: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = { pg: 'PostgreSQL', app: '应用目录', sqlite: 'SQLite' };
 const KIND_ICON: Record<string, string> = { pg: 'CubeOutline', app: 'FolderOutline', sqlite: 'ServerOutline' };
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 function jobLabel(f: any) {
   if (f.job_missing) return `任务 #${f.job_id}（已删除）`;
@@ -303,7 +303,7 @@ const columns: any[] = [
     render: (f: any) =>
       h('div', { class: 'cell-main' }, [
         h('span', { class: 'cell-ico' }, [
-          h(NIcon, { component: icons[KIND_ICON[f.kind] || 'DocumentOutline'], size: 17, color: f.job_missing ? 'var(--cp-warn)' : f.kind === 'pg' ? 'var(--cp-brand-soft)' : 'var(--cp-node)' }),
+          h(NIcon, { component: icons[KIND_ICON[f.kind] || 'DocumentOutline'], size: 16, color: f.job_missing ? 'var(--cp-warn)' : 'var(--cp-text-dim)' }),
         ]),
         h('div', { class: 'cell-txt' }, [
           // 备份文件名是长等宽串（库名+时间戳），必须走 .cell-name 的 ellipsis，
@@ -377,19 +377,20 @@ watch(() => route.query.job, () => {
       <template #right>
         <NSelect v-model:value="jobFilter" :options="jobOpts" size="small" style="width: 200px; max-width: 100%" placeholder="全部任务" aria-label="按备份任务筛选" />
         <NSelect v-model:value="kindFilter" :options="kindOpts" size="small" style="width: 200px; max-width: 100%" placeholder="全部类型" aria-label="按备份类型筛选" />
-        <NInput v-model:value="pattern" size="small" clearable placeholder="搜索文件名…" style="width: 200px; max-width: 100%" :input-props="{ 'aria-label': '备份文件名' }">
+        <NInput v-model:value="pattern" size="small" clearable placeholder="搜索文件名" style="width: 200px; max-width: 100%" :input-props="{ 'aria-label': '备份文件名' }">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
         <NSelect v-model:value="autoSec" :options="AUTO_OPTS" size="small" style="width: 130px; max-width: 100%" aria-label="自动刷新间隔" />
         <NButton size="small" tertiary :loading="loading" :icon="ico('RefreshOutline')" @click="load">刷新</NButton>
       </template>
 
-      <NAlert v-if="totals.count" type="info" :bordered="false" size="small" style="margin-bottom: var(--space-3)">
-        共 {{ totals.count }} 个 · 合计 {{ fmtBytes(totals.size) }}；当前筛选 {{ shown.length }} 个 · {{ fmtBytes(totals.shownSize) }}。产物目录 {{ dir || '未设置' }}。
+      <p v-if="loadFailed && files.length" class="cp-help-warn" role="status">刷新失败，当前显示上次读取的备份文件。</p>
+      <div v-if="totals.count" class="cp-context">
+        共 {{ totals.count }} 份（{{ fmtBytes(totals.size) }}），当前显示 {{ shown.length }} 份（{{ fmtBytes(totals.shownSize) }}）。备份目录 <span class="mono cp-break">{{ dir || '未设置' }}</span>。
         <template v-if="isAdmin">
-          保留份数由任务的 keep 按写入顺序自动裁剪最旧的产物；这里手动删除是腾空间的补充手段，删掉的文件不会由 timer 重建。
+          超过保留份数时会按写入顺序清理旧备份。手动删除的文件不会由定时任务重建。
         </template>
-      </NAlert>
+      </div>
 
       <NDataTable
         ref="tableAnchor"
@@ -403,7 +404,9 @@ watch(() => route.query.job, () => {
         :max-height="tableH"
         :row-key="(f: any) => f.name"
       >
-        <template #empty><EmptyBox :text="files.length ? '没有匹配当前筛选的备份文件' : (loadFailed ? '备份文件列表读取失败，点上方「刷新」重试' : isAdmin ? '暂无备份文件，可返回备份任务页执行备份' : '暂无备份文件')" /></template>
+        <template #empty>
+          <EmptyBox v-if="!loading" :text="files.length ? '没有匹配当前筛选的备份文件' : (loadFailed ? '备份文件列表读取失败，点上方「刷新」重试' : isAdmin ? '暂无备份文件，可返回备份任务页执行备份' : '暂无备份文件')" />
+        </template>
       </NDataTable>
     </CpToolbarCard>
 

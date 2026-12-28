@@ -287,7 +287,7 @@ async function runRound(kind: 'run' | 'probe') {
     <NCard size="small" style="margin-bottom: var(--space-4)">
       <div class="al-summary">
         <div class="al-side">
-          <NText strong class="cp-pop" style="font-size: var(--fs-sm)">
+          <NText strong class="al-total">
             <template v-if="openFailed">未确认 —（未确认统计读取失败）</template>
             <template v-else>未确认 {{ openTotal }} 条</template>
           </NText>
@@ -305,8 +305,8 @@ async function runRound(kind: 'run' | 'probe') {
           </NSpace>
         </div>
         <p class="al-note">
-          巡检与存活探测的每一轮结论都留痕：严重级为连不上/单元 failed/证书过期，恢复也会记一条。
-          同一场持续中的告警只留一行，状态变了才会再多一行；未确认的历史不受过期裁剪影响，确认后才按保留策略清理。
+          巡检与存活探测会记录连接失败、服务失败和证书过期等严重告警，也会记录恢复。
+          同一告警仅在状态变化时新增记录。未确认的告警会保留，确认后按保留策略清理。
         </p>
       </div>
     </NCard>
@@ -314,13 +314,13 @@ async function runRound(kind: 'run' | 'probe') {
     <CpToolbarCard title="告警历史" class="cp-card-gap">
       <template #left>
         <template v-if="isAdmin">
-          <NButton size="small" tertiary :loading="running === 'run'" :disabled="!!running || acking !== null" :icon="icon('PlayOutline', 14)" @click="runRound('run')">立即巡检</NButton>
-          <NButton size="small" tertiary :loading="running === 'probe'" :disabled="!!running || acking !== null" :icon="icon('PulseOutline', 14)" @click="runRound('probe')">存活探测</NButton>
-          <NButton size="small" type="primary" :disabled="openFailed || !openTotal || !!running || acking !== null" :loading="running === 'ack'" :icon="icon('CheckmarkCircleOutline', 14)" @click="ackAll">全部确认</NButton>
+          <NButton size="small" tertiary :loading="running === 'run'" :disabled="!!running || acking !== null" :icon="icon('PlayOutline', 16)" @click="runRound('run')">立即巡检</NButton>
+          <NButton size="small" tertiary :loading="running === 'probe'" :disabled="!!running || acking !== null" :icon="icon('PulseOutline', 16)" @click="runRound('probe')">存活探测</NButton>
+          <NButton size="small" type="primary" :disabled="openFailed || !openTotal || !!running || acking !== null" :loading="running === 'ack'" :icon="icon('CheckmarkCircleOutline', 16)" @click="ackAll">全部确认</NButton>
         </template>
       </template>
       <template #right>
-        <NInput v-model:value="kw" placeholder="过滤来源/内容" :input-props="{ 'aria-label': '按来源或内容过滤告警' }" size="small" clearable style="width: 200px; max-width: 100%">
+        <NInput v-model:value="kw" placeholder="来源或内容" :input-props="{ 'aria-label': '按来源或内容过滤告警' }" size="small" clearable style="width: 200px; max-width: 100%">
           <template #prefix><NIcon :component="icons.SearchOutline" /></template>
         </NInput>
         <NSelect
@@ -338,7 +338,7 @@ async function runRound(kind: 'run' | 'probe') {
           :options="limitOpts" :loading="!limitOpts.length"
           @update:value="(v: number) => { limit = v; }"
         />
-        <NButton size="small" tertiary :loading="loading" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
+        <NButton size="small" tertiary :loading="loading" :icon="icon('RefreshOutline', 16)" @click="reload">刷新</NButton>
       </template>
 
       <NAlert type="info" :bordered="false" size="small" class="al-tip">
@@ -374,10 +374,11 @@ async function runRound(kind: 'run' | 'probe') {
 
 <style scoped>
 .al-summary { display: flex; align-items: flex-start; gap: var(--space-5); flex-wrap: wrap; }
-.al-side { flex: 1 1 260px; min-width: 0; }
+.al-side { flex: 1 1 240px; min-width: 0; }
+.al-total { font-size: var(--fs-title); font-weight: 600; color: var(--cp-text-strong); }
 .al-note {
-  display: block;
-  margin-top: var(--space-2);
+  flex: 2 1 400px;
+  margin: 0;
   font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--cp-text-mute);

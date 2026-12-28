@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, h } from 'vue';
+import { computed, ref, watch, h, toValue } from 'vue';
 import { NDataTable, NInput, NSelect, NAlert, NTag, NText, useMessage, NIcon } from 'naive-ui';
 import { NButton, cutCounted, stateLabel } from '../ui';
 import { api, getRole } from '../api';
@@ -11,11 +11,25 @@ import CpRowActions, { type RowAction } from '../components/CpRowActions.vue';
 import CpStatusTag from '../components/CpStatusTag.vue';
 import ConfirmActionDialog from '../components/ConfirmActionDialog.vue';
 import EmptyBox from '../components/EmptyBox.vue';
-import { useCachedFetch, invalidateCache } from '../composables/useCachedFetch';
+import { useCachedFetch, invalidateCache, type CachedFetchOptions } from '../composables/useCachedFetch';
 import { useDelayedRefresh } from '../composables/useDelayedRefresh';
 import { useTableHeight } from '../composables/useTableHeight';
 import { useCopy } from '../composables/useCopy';
 import { fmtBytes, fmtDateTime, fmtDuration } from '../composables/useFormat';
+
+// 请求失败也会更新缓存时间。旧结果只留给当前页面作对照，重新进入时应重新请求。
+function useServiceFetch<T>(options: CachedFetchOptions<T>) {
+  const result = useCachedFetch(options);
+  watch(result.error, (err) => {
+    if (err && result.hasData.value) invalidateCache(toValue(options.key));
+  });
+  return result;
+}
+
+// useCachedFetch 已把错误交给对应页签。手动刷新也要接住 rejection。
+function refreshTab(read: () => Promise<unknown>) {
+  void read().catch(() => undefined);
+}
 
 const msg = useMessage();
 const isAdmin = getRole() === 'admin';
@@ -30,7 +44,7 @@ const opRef = ref<InstanceType<typeof ConfirmActionDialog> | null>(null);
 
 // systemd 的 unit 列表变化很快（启停之后 active 还要一会儿才落地），缓存给得很短：
 // 秒开靠它，15s 后再进这一页仍会后台回源，不会读到半天的旧状态。
-const { data, error, loading, refreshing, refresh } = useCachedFetch<any[]>({
+const { data, error, loading, refreshing, refresh } = useServiceFetch<any[]>({
   key: () => 'services',
   loader: () => api.services(),
   maxAge: 15000,
@@ -44,7 +58,7 @@ watch(error, (e) => { if (e) msg.error((e as Error).message || String(e)); });
 // 服务在整张表上显示成"没开"，按钮也只剩「自启」——点了是幂等成功，人看不出任何异常，
 // 只会以为上一次没生效再点一遍。useCachedFetch 已经把 rejection 吞进 error ref，
 // 这里不接，就等于这条请求没有失败路径。
-const { data: unitFiles, error: unitFilesError } = useCachedFetch<Record<string, string>>({
+const { data: unitFiles, error: unitFilesError, refresh: refreshUnitFiles, busy: filesBusy } = useServiceFetch<Record<string, string>>({
   key: () => 'unit-files',
   loader: () => api.unitFiles(),
   maxAge: 30000,
@@ -66,7 +80,7 @@ const { anchor: tableAnchor, heightPx: tableH } = useTableHeight({ reserve: 16, 
 const forceProbe = ref(false);
 const {
   data: patches, error: patchError, loading: patchLoading, refreshing: patchRefreshing, refresh: refreshPatches,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'updates',
   loader: () => api.updates(forceProbe.value),
   maxAge: 60000,
@@ -93,7 +107,7 @@ async function repost() {
 const forceAudit = ref(false);
 const {
   data: portData, error: portError, loading: portLoading, refreshing: portRefreshing, refresh: refreshPorts,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'ports',
   loader: () => api.ports(forceAudit.value),
   maxAge: 60000,
@@ -122,7 +136,7 @@ const forceLogin = ref(false);
 const probingLogin = ref(false);
 const {
   data: loginData, error: loginError, loading: loginLoading, refreshing: loginRefreshing, refresh: refreshLogin,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'ssh-audit',
   loader: () => api.sshAudit(forceLogin.value),
   maxAge: 60000,
@@ -240,7 +254,7 @@ const loginAlert = computed(() => {
 const {
   data: bansData, error: bansError, loading: bansLoading, refreshing: bansRefreshing,
   load: loadBans, refresh: refreshBans,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'bans',
   loader: () => api.bans(),
   maxAge: 30000,
@@ -253,7 +267,7 @@ watch(tab, (t) => { if (isAdmin && t === 'login') void loadBans().catch(() => un
 const banTool = computed(() => bansData.value?.tool ?? 'none');
 const banMarker = computed(() => bansData.value?.marker ?? 'choyeon-ban');
 const banCap = computed(() => bansData.value?.maxBans ?? 0);
-const banRead = computed(() => bansData.value?.ok === true);
+const banRead = computed(() => !bansError.value && bansData.value?.ok === true);
 const banList = computed<any[]>(() => bansData.value?.bans ?? []);
 const bansBusy = computed(() => bansLoading.value || bansRefreshing.value);
 // 一次只允许一个写在飞：ufw 的规则编号会因任何一次删除整体前移，两条并发写会让第二次的
@@ -273,7 +287,10 @@ const acceptedOf = (ip: string) =>
 
 const banNote = computed(() => {
   if (!isAdmin) return null;
-  if (bansError.value && !bansData.value) {
+  if (bansError.value && bansData.value) {
+    return { type: 'warning' as const, text: '封禁列表刷新失败，当前显示上次读取的记录。请刷新成功后再操作。' };
+  }
+  if (bansError.value) {
     return { type: 'error' as const, text: `封禁列表请求失败：${(bansError.value as Error).message || '未知错误'}。写操作已锁住，点上方「刷新」重试。` };
   }
   const d = bansData.value;
@@ -369,7 +386,7 @@ const forceScan = ref(false);
 const scanning = ref(false);
 const {
   data: storageData, error: storageError, loading: storageLoading, refreshing: storageRefreshing, refresh: refreshStorage,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'storage',
   loader: () => api.storage(forceScan.value),
   maxAge: 60000,
@@ -461,6 +478,9 @@ const storageAlert = computed(() => {
     return { type: 'error' as const, text: `${c.risk} 项要紧：${first ? first.title : ''}。面板不会替你删东西，下面的命令要你自己 SSH 进去执行。` };
   }
   if (c.warn) return { type: 'warning' as const, text: `没有要紧项，另有 ${c.warn} 项值得处理。` };
+  if (!d.disk?.ok || d.mounts?.ok === false || storageRoots.value.some(r => r.partial || r.errors)) {
+    return { type: 'warning' as const, text: '部分目录或分区信息不完整，以下用量仅供参考。' };
+  }
   const disk = d.disk || {};
   return {
     type: 'success' as const,
@@ -725,7 +745,7 @@ const forceSample = ref(false);
 const sampling = ref(false);
 const {
   data: memData, error: memError, loading: memLoading, refreshing: memRefreshing, refresh: refreshMemory,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'memory',
   loader: () => api.memory(forceSample.value),
   maxAge: 60000,
@@ -837,13 +857,14 @@ const memAlertText = computed(() => {
     ? `${r.secs} 秒窗口里直接回收 ${rateNum(r.direct_reclaim)} 页/秒、换出 ${rateBytes(r.swap_out)}`
     : '速率窗口没采到，这几项不作数';
   return `已用 ${d.mem.used_pct}%（还能腾出 ${fmtBytes(d.mem.available)}），${psi}，${rate}；`
-    + '内核没有 OOM 杀过进程，也没有单元被自己的上限杀掉。';
+    + (memKilled.value ? '检测到 OOM 记录。' : oomCounterOk.value ? '内核 OOM 计数为 0。' : '内核 OOM 计数未知。');
 });
 const memAlert = computed(() => {
   const d = memData.value;
   if (!d) return null;
   const c = memCounts.value;
-  const type = !d.mem?.ok || c.risk ? ('error' as const) : c.warn ? ('warning' as const) : ('success' as const);
+  const partial = !oomCounterOk.value || !d.rates?.ok || !d.pressure?.ok || d.units?.ok === false || d.procs?.ok === false;
+  const type = !d.mem?.ok || c.risk || memKilled.value ? ('error' as const) : c.warn || partial ? ('warning' as const) : ('success' as const);
   return { type, text: memAlertText.value };
 });
 
@@ -1061,7 +1082,7 @@ const pendForce = ref(false);
 const rescanning = ref(false);
 const {
   data: pendData, error: pendError, loading: pendLoading, refreshing: pendRefreshing, refresh: refreshPending,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'pending',
   loader: () => api.pending(pendForce.value),
   maxAge: 60000,
@@ -1249,10 +1270,9 @@ const pendAlertText = computed(() => {
       + '什么时候能做只有你知道。下面每条处置都是准备好给你自己执行的。';
   }
   if (c.warn) return `没有要紧项，另有 ${c.warn} 项值得处理（配置改过还没重载、非安全库的旧映射这类）。`;
-  if (!k.ok) {
-    return `内核一节读不到（${k.reason || '原因未知'}）；进程映射扫了 ${s.scanned ?? 0} 个，`
-      + '没有发现被替换后还在继续跑的库。';
-  }
+  if (d.unreadable?.length) return `部分检查无法完成（${d.unreadable.join('、')}），仅显示已核对的结果。`;
+  if (s.budget_hit) return `本次仅扫描了 ${s.scanned ?? 0} 个进程，未完成全部映射检查。`;
+  if (!k.ok || !s.ok) return '内核或进程映射读取不完整，仅显示已核对的结果。';
   return `运行中的 ${k.running} 就是装着的那份内核，${s.scanned ?? 0} 个进程里没有谁踩着已被替换的映射，`
     + 'nginx / sshd / unit 也没有改过没重载的。';
 });
@@ -1261,7 +1281,8 @@ const pendAlert = computed(() => {
   if (!d) return null;
   const dead = !d.kernel?.ok && d.stale?.ok === false;
   const c = pendCounts.value;
-  const type = dead || c.risk ? ('error' as const) : c.warn ? ('warning' as const) : ('success' as const);
+  const partial = d.unreadable?.length || d.stale?.budget_hit || !d.kernel?.ok || !d.stale?.ok;
+  const type = dead || c.risk ? ('error' as const) : c.warn || partial ? ('warning' as const) : ('success' as const);
   return { type, text: pendAlertText.value };
 });
 
@@ -1277,7 +1298,7 @@ const ldForce = ref(false);
 const reprofiling = ref(false);
 const {
   data: ldData, error: ldError, loading: ldLoading, refreshing: ldRefreshing, refresh: refreshLoad,
-} = useCachedFetch<any>({
+} = useServiceFetch<any>({
   key: () => 'load',
   loader: () => api.load(ldForce.value),
   maxAge: 60000,
@@ -1422,6 +1443,9 @@ const ldAlertText = computed(() => {
       + '放宽配额是容量决策，杀进程与重启会直接断正在跑的请求。下面每条处置都是只读命令，请自己复制走。';
   }
   if (c.warn) return `没有要紧项，另有 ${c.warn} 项值得处理。`;
+  if (d.unreadable?.length) return `部分指标无法采集（${d.unreadable.join('、')}），仅显示已采集的结果。`;
+  if (!l.ok || !s.ok || !d.quota?.ok || !d.procs?.ok) return '负载、CPU、进程或配额采样不完整，仅显示已采集的结果。';
+  if (d.procs?.budget_hit) return `本次仅采样了 ${d.procs.scanned ?? 0} 个任务，进程列表不完整。`;
   const pc = (typeof l.one === 'number' && d.cores) ? Math.round((l.one / d.cores) * 100) / 100 : null;
   const q = d.quota || {};
   const busy = Number.isFinite(Number(s.procs_blocked)) ? s.procs_blocked : '—';
@@ -1436,7 +1460,8 @@ const ldAlert = computed(() => {
   if (!d) return null;
   const dead = !d.load?.ok && !d.cpu?.ok;
   const c = ldCounts.value;
-  const type = dead || c.risk ? ('error' as const) : c.warn ? ('warning' as const) : ('success' as const);
+  const partial = d.unreadable?.length || d.procs?.budget_hit || !d.load?.ok || !d.cpu?.ok || !d.quota?.ok || !d.procs?.ok;
+  const type = dead || c.risk ? ('error' as const) : c.warn || partial ? ('warning' as const) : ('success' as const);
   return { type, text: ldAlertText.value };
 });
 
@@ -1621,7 +1646,7 @@ const VERDICTS: Record<string, { text: string; type: any; note: string }> = {
 const portAlert = computed(() => {
   const d = portData.value;
   if (!d || portError.value) return null;
-  if (!d.ports) return { type: 'error' as const, text: '读不到监听端口表（ss 不可用或退出码非 0），下面的判定都不可信。' };
+  if (!d.ports?.length) return { type: 'warning' as const, text: '没有读取到监听端口，无法确认对外可达性。请检查 ss 是否可用。' };
   if (exposedCount.value) {
     return { type: 'error' as const, text: `${exposedCount.value} 个端口外部可达且不在预期内（共 ${d.counts.total} 个监听端口）。这是最该先看的一行。` };
   }
@@ -1634,6 +1659,7 @@ const portAlert = computed(() => {
         + '先把防火墙读出来（choyeonctl firewall list），这一页才给得出结论。',
     };
   }
+  if (d.ports_capped) return { type: 'warning' as const, text: '监听端口过多，本次仅核对了部分端口。' };
   if (blockedCount.value) {
     return { type: 'warning' as const, text: `没有对外多开的口子，另有 ${blockedCount.value} 个端口绑在全网、只是被防火墙挡住——改绑 127.0.0.1 才算真的关死。` };
   }
@@ -1692,14 +1718,18 @@ const patchAlert = computed(() => {
 
 const { copy } = useCopy();
 
-function reload() {
+async function reload() {
   invalidateCache('services');
   invalidateCache('unit-files');
   // 启停/自启都会写一条审计：审计页的缓存同样作废，切过去不会看到旧记录
   invalidateCache('audit:');
-  return refresh()
-    .catch(() => undefined)
-    .then(() => { enabledPatch.value = {}; });
+  const applied = enabledPatch.value;
+  await Promise.allSettled([
+    refresh(),
+    refreshUnitFiles().then(() => {
+      if (enabledPatch.value === applied) enabledPatch.value = {};
+    }),
+  ]);
 }
 
 const important = ['nginx', 'postgresql', 'redis', 'rosetta', 'choyeon', 'ssh', 'panel-'];
@@ -1980,7 +2010,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NButton size="small" :quaternary="!showAll" :type="showAll ? 'primary' : 'default'" @click="showAll = !showAll">
             {{ showAll ? '只看关键服务' : '查看全部单元' }}
           </NButton>
-          <NButton size="small" tertiary :loading="loading || refreshing || pendingRefresh" :icon="icon('RefreshOutline', 14)" @click="reload">刷新</NButton>
+          <NButton size="small" tertiary :loading="loading || refreshing || filesBusy || pendingRefresh" :icon="icon('RefreshOutline', 16)" @click="reload">刷新</NButton>
         </template>
       </template>
     </PageTabBar>
@@ -1992,15 +2022,24 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
             v-model:value="statusSel" :options="statusOptions" multiple :max-tag-count="4"
             size="small" placeholder="状态筛选" aria-label="按运行状态筛选服务" class="svc-filter" clearable
           />
-          <NInput :value="filter" @update:value="(v: string) => (filter = v)" placeholder="搜索 unit / 描述…" :input-props="{ 'aria-label': '搜索服务名称或描述' }" size="small" clearable class="svc-search">
+          <NInput :value="filter" @update:value="(v: string) => (filter = v)" placeholder="服务名或描述" :input-props="{ 'aria-label': '搜索服务名称或描述' }" size="small" clearable class="svc-search">
             <template #prefix><NIcon :component="icons.SearchOutline" /></template>
           </NInput>
         </div>
       </template>
 
-      <NAlert type="info" :bordered="false" style="margin-bottom: var(--space-3)">
-        systemd 服务 {{ services.length }} 个 · {{ activeCount }} 个运行中<template v-if="failedCount"> · {{ failedCount }} 个异常</template><template v-if="isAdmin">，点击服务名可看实时日志</template>
+      <NAlert v-if="error && data" type="warning" class="svc-read-note" role="alert" :bordered="false">
+        刷新失败，当前显示上次读取的服务列表。{{ (error as Error).message }}
       </NAlert>
+      <NAlert v-if="unitFilesError" type="warning" class="svc-read-note" role="alert" :bordered="false">
+        自启状态读取失败，{{ unitFiles ? '当前显示上次读取的状态' : '状态暂时未知' }}。请点“刷新”重试。
+      </NAlert>
+      <div v-if="!error && !loading" class="svc-summary">
+        <span>共 {{ services.length }} 个服务</span>
+        <span>{{ activeCount }} 个运行中</span>
+        <span v-if="failedCount" class="st err">{{ failedCount }} 个异常</span>
+        <span v-if="isAdmin">点击服务名查看实时日志</span>
+      </div>
 
       <NDataTable
         ref="tableAnchor"
@@ -2009,7 +2048,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         class="cp-tbl tbl-services"
       >
         <!-- 拉取失败不能显示成「没有匹配的服务」：那是"数据是空的"，而实际是"没拿到数据" -->
-        <template #empty><EmptyBox :text="error ? '服务列表获取失败，点上方「刷新」重试' : '没有匹配的服务'" /></template>
+        <template #empty><EmptyBox :text="loading ? '正在读取服务…' : error ? '服务列表获取失败，点上方「刷新」重试' : '没有匹配的服务'" /></template>
       </NDataTable>
     </CpToolbarCard>
 
@@ -2019,13 +2058,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NText v-if="patches" depth="3" class="pt-time">
             检查于 {{ fmtDateTime(patches.checked_at) }}<template v-if="patches.cached">（缓存）</template>
           </NText>
-          <NButton size="small" tertiary :loading="patchBusy" :icon="icon('RefreshOutline', 14)" @click="refreshPatches">刷新</NButton>
-          <NButton size="small" :loading="probing" :disabled="probing" :icon="icon('SyncOutline', 14)" @click="repost">重新探测</NButton>
+          <NButton size="small" tertiary :loading="patchBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshPatches)">刷新</NButton>
+          <NButton size="small" :loading="probing" :disabled="patchBusy" :icon="icon('SyncOutline', 16)" @click="repost">重新探测</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!patches && patchError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        补丁探测失败：{{ (patchError as Error).message || '未知错误' }}。点上方「重新探测」重试。
+      <EmptyBox v-if="!patches && patchBusy" text="正在读取补丁探测结果…" />
+      <NAlert v-else-if="patchError" :type="patches ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        补丁探测失败。<template v-if="patches">当前显示上次读取的结果。</template>{{ (patchError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="patchBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="patchAlert" :type="patchAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ patchAlert.text }}
@@ -2082,13 +2125,13 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       <NText v-if="patchListCut" depth="3" class="pt-advisories cp-prose">{{ patchListCut }}</NText>
 
       <NDataTable
-        :columns="patchColumns" :data="patches?.packages || []" size="small" :bordered="false"
-        :loading="patchBusy && !patches" :scroll-x="'auto'"
+        v-if="patches" :columns="patchColumns" :data="patches?.packages || []" size="small" :bordered="false"
+        :scroll-x="'auto'"
         :max-height="(patches?.packages || []).length ? tableH : undefined" :pagination="pager((patches?.packages || []).length, patchPaging)"
         :row-key="(r: any) => r.name" class="cp-tbl tbl-patches"
       >
         <template #empty>
-          <EmptyBox :text="patchError && !patches ? '补丁清单获取失败，点上方「重新探测」重试' : (patches?.probe_error || patches?.index_age_reason ? '这一轮读不到待装清单或本地索引龄，空表不代表没有更新' : '按本地包索引，没有待装更新')" />
+          <EmptyBox :text="patches.probe_error || patches.index_age_reason || totalPending === null ? '这一轮读不到待装清单或本地索引龄，空表不代表没有更新' : totalPending ? '本次未返回待装软件包明细' : '按本地包索引，没有待装更新'" />
         </template>
       </NDataTable>
     </CpToolbarCard>
@@ -2106,19 +2149,23 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NText v-if="portData" depth="3" class="px-time">
             对账于 {{ fmtDateTime(portData.checked_at) }}<template v-if="portData.cached">（缓存）</template>
           </NText>
-          <NButton size="small" tertiary :loading="portBusy" :icon="icon('RefreshOutline', 14)" @click="refreshPorts">刷新</NButton>
-          <NButton size="small" :loading="auditing" :disabled="auditing" :icon="icon('SyncOutline', 14)" @click="reaudit">重新对账</NButton>
+          <NButton size="small" tertiary :loading="portBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshPorts)">刷新</NButton>
+          <NButton size="small" :loading="auditing" :disabled="portBusy" :icon="icon('SyncOutline', 16)" @click="reaudit">重新对账</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!portData && portError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        端口对账失败：{{ (portError as Error).message || '未知错误' }}。点上方「重新对账」重试。
+      <EmptyBox v-if="!portData && portBusy" text="正在读取端口对账结果…" />
+      <NAlert v-else-if="portError" :type="portData ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        端口对账失败。<template v-if="portData">当前显示上次读取的结果。</template>{{ (portError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="portBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="portAlert" :type="portAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ portAlert.text }}
       </NAlert>
 
-      <div v-if="portData" class="px-chips">
+      <div v-if="allPorts.length" class="px-chips">
         <span class="px-chip"><i>监听端口</i>{{ countOf('total') }} 个</span>
         <span class="px-chip" :class="{ err: exposedCount > 0 }"><i>外部可达</i>{{ exposedCount }} 个</span>
         <span v-if="unknownCount > 0" class="px-chip warn"><i>判不了</i>{{ unknownCount }} 个</span>
@@ -2139,7 +2186,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <!-- 登记过端口却没有监听的：这是"面板以为还在跑"和"机器上真在跑"的差额，
            列在这里比只出现在应用页更可能被看见。 -->
-      <NText v-if="silentApps.length" depth="3" class="px-silent">
+      <NText v-if="allPorts.length && !portData?.ports_capped && silentApps.length" depth="3" class="px-silent">
         面板登记了 {{ silentApps.length }} 个应用端口当前没有监听：{{ silentLine }}
       </NText>
       <div v-if="portData && (portData.notes || []).length" class="px-notes">
@@ -2147,13 +2194,13 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
 
       <NDataTable
-        :columns="portColumns" :data="shownPorts" size="small" :bordered="false"
-        :loading="portBusy && !portData" :scroll-x="'auto'"
+        v-if="allPorts.length" :columns="portColumns" :data="shownPorts" size="small" :bordered="false"
+        :scroll-x="'auto'"
         :max-height="shownPorts.length ? tableH : undefined" :pagination="pager(shownPorts.length, portPaging)"
         :row-key="(r: any) => r.port" class="cp-tbl tbl-ports"
       >
         <template #empty>
-          <EmptyBox :text="portError && !portData ? '端口对账失败，点上方「重新对账」重试' : '这台机器上没有能被外面碰到的监听端口'" />
+          <EmptyBox text="已读取的端口均仅在本机监听" />
         </template>
       </NDataTable>
     </CpToolbarCard>
@@ -2164,13 +2211,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NText v-if="loginData" depth="3" class="ls-time">
             对账于 {{ fmtDateTime(loginData.checked_at) }}<template v-if="loginData.cached">（缓存）</template>
           </NText>
-          <NButton size="small" tertiary :loading="loginBusy" :icon="icon('RefreshOutline', 14)" @click="refreshLogin">刷新</NButton>
-          <NButton size="small" :loading="probingLogin" :disabled="probingLogin" :icon="icon('SyncOutline', 14)" @click="recheckLogin">重新对账</NButton>
+          <NButton size="small" tertiary :loading="loginBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshLogin)">刷新</NButton>
+          <NButton size="small" :loading="probingLogin" :disabled="loginBusy" :icon="icon('SyncOutline', 16)" @click="recheckLogin">重新对账</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!loginData && loginError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        登录安全对账失败：{{ (loginError as Error).message || '未知错误' }}。点上方「重新对账」重试。
+      <EmptyBox v-if="!loginData && loginBusy" text="正在读取登录安全对账结果…" />
+      <NAlert v-else-if="loginError" :type="loginData ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        登录安全对账失败。<template v-if="loginData">当前显示上次读取的结果。</template>{{ (loginError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="loginBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="loginAlert" :type="loginAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ loginAlert.text }}
@@ -2214,12 +2265,12 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       <template v-if="isAdmin">
         <div class="ls-block">
           <span class="section-title">
-            <NIcon :component="icons.ShieldOutline" :size="15" color="var(--cp-brand-soft)" /> 面板封禁的来源
+            <NIcon :component="icons.ShieldOutline" :size="16" color="var(--cp-text-dim)" /> 面板封禁的来源
           </span>
           <NText v-if="bansData" depth="3" class="ls-src">
             {{ banTool }} 入站拒绝 · 标记 {{ banMarker }} · 上限 {{ banCap }} 条
           </NText>
-          <NButton size="small" tertiary :loading="bansBusy" :icon="icon('RefreshOutline', 14)" @click="refreshBans">
+          <NButton size="small" tertiary :loading="bansBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshBans)">
             刷新
           </NButton>
         </div>
@@ -2235,7 +2286,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           :row-key="(r: any) => `${r.ip}|${r.num}|${r.sig}`" class="cp-tbl tbl-bans"
         >
           <template #empty>
-            <EmptyBox :text="banRead ? '面板还没有封过任何来源地址' : '封禁列表读不到，判据见上方说明'" />
+            <EmptyBox :text="bansBusy ? '正在读取封禁列表…' : banRead ? '当前没有面板封禁的来源地址' : '封禁列表读不到，判据见上方说明'" />
           </template>
         </NDataTable>
       </template>
@@ -2245,18 +2296,18 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
 
       <NDataTable
-        :columns="findingColumns" :data="loginFindings" size="small" :bordered="false"
-        :loading="loginBusy && !loginData" :scroll-x="'auto'" :pagination="pager(loginFindings.length, loginPaging)"
+        v-if="loginData" :columns="findingColumns" :data="loginFindings" size="small" :bordered="false"
+        :scroll-x="'auto'" :pagination="pager(loginFindings.length, loginPaging)"
         :row-key="(r: any) => r.id" class="cp-tbl tbl-findings"
       >
         <template #empty>
-          <EmptyBox :text="loginError && !loginData ? '登录对账失败，点上方「重新对账」重试' : '登录方式没有要紧项，也没有值得处理的加固建议'" />
+          <EmptyBox text="本次对账未列出处理建议" />
         </template>
       </NDataTable>
 
-      <div class="ls-block">
+      <div v-if="loginData" class="ls-block">
         <span class="section-title">
-          <NIcon :component="icons.TerminalOutline" :size="15" color="var(--cp-brand-soft)" /> SSHD 有效配置
+          <NIcon :component="icons.TerminalOutline" :size="16" color="var(--cp-text-dim)" /> SSHD 有效配置
         </span>
         <NText depth="3" class="ls-src">
           读自 {{ loginData?.sshd.source }}{{ loginData?.sshd.effective ? '' : '（原文解析，Match 段内的值不计入）' }}
@@ -2270,35 +2321,35 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         </NButton>
       </div>
       <NDataTable
-        :columns="settingColumns" :data="shownSettings" size="small" :bordered="false"
-        :loading="loginBusy && !loginData" :scroll-x="'auto'" :pagination="pager(shownSettings.length, loginPaging)"
+        v-if="loginData" :columns="settingColumns" :data="shownSettings" size="small" :bordered="false"
+        :scroll-x="'auto'" :pagination="pager(shownSettings.length, loginPaging)"
         :row-key="(r: any) => r.key" class="cp-tbl tbl-settings"
       >
         <template #empty>
-          <EmptyBox text="有效配置里没有需要处理的项" />
-        </template>
-      </NDataTable>
-
-      <div class="ls-block">
-        <span class="section-title">
-          <NIcon :component="icons.KeyOutline" :size="15" color="var(--cp-brand-soft)" /> authorized_keys
-        </span>
-        <NText v-if="loginData?.keys?.truncated" depth="3" class="ls-src">文件太多，只列了前若干把钥匙</NText>
-        <NText v-if="keysIncomplete" depth="3" class="ls-src">{{ keysScanWhy }}：下面这些钥匙只是本轮读到的下限，没读到的部分有没有别的钥匙、权限如何，都没核对</NText>
-      </div>
-      <NDataTable
-        :columns="keyColumns" :data="keyFiles" size="small" :bordered="false"
-        :loading="loginBusy && !loginData" :scroll-x="'auto'"
-        :row-key="(r: any) => r.path" class="cp-tbl tbl-keys"
-      >
-        <template #empty>
-          <EmptyBox :text="loginData && !loginData.as_root ? '非 root 只能扫到自己那一份' : '可登录账号里没有 authorized_keys'" />
+          <EmptyBox :text="loginSettings.length ? '有效配置里没有需要处理的项' : '未获取到 SSHD 有效配置'" />
         </template>
       </NDataTable>
 
       <div v-if="loginData" class="ls-block">
         <span class="section-title">
-          <NIcon :component="icons.PeopleOutline" :size="15" color="var(--cp-brand-soft)" /> 账号面
+          <NIcon :component="icons.KeyOutline" :size="16" color="var(--cp-text-dim)" /> authorized_keys
+        </span>
+        <NText v-if="loginData?.keys?.truncated" depth="3" class="ls-src">文件太多，只列了前若干把钥匙</NText>
+        <NText v-if="keysIncomplete" depth="3" class="ls-src">{{ keysScanWhy }}：下面这些钥匙只是本轮读到的下限，没读到的部分有没有别的钥匙、权限如何，都没核对</NText>
+      </div>
+      <NDataTable
+        v-if="loginData" :columns="keyColumns" :data="keyFiles" size="small" :bordered="false"
+        :scroll-x="'auto'"
+        :row-key="(r: any) => r.path" class="cp-tbl tbl-keys"
+      >
+        <template #empty>
+          <EmptyBox :text="keysIncomplete ? '扫描不完整，无法确认密钥文件' : !loginData.as_root ? '非 root 只能查看当前账号' : '可登录账号里没有 authorized_keys'" />
+        </template>
+      </NDataTable>
+
+      <div v-if="loginData" class="ls-block">
+        <span class="section-title">
+          <NIcon :component="icons.PeopleOutline" :size="16" color="var(--cp-text-dim)" /> 账号面
         </span>
       </div>
       <div v-if="loginData" class="ls-acc">
@@ -2322,13 +2373,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NText v-if="storageData" depth="3" class="st-time">
             扫描于 {{ fmtDateTime(storageData.as_of) }}<template v-if="storageData.cached">（缓存）</template>
           </NText>
-          <NButton size="small" tertiary :loading="storageBusy" :icon="icon('RefreshOutline', 14)" @click="refreshStorage">刷新</NButton>
-          <NButton size="small" :loading="scanning" :disabled="scanning" :icon="icon('SyncOutline', 14)" @click="rescan">重新扫描</NButton>
+          <NButton size="small" tertiary :loading="storageBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshStorage)">刷新</NButton>
+          <NButton size="small" :loading="scanning" :disabled="storageBusy" :icon="icon('SyncOutline', 16)" @click="rescan">重新扫描</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!storageData && storageError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        存储扫描失败：{{ (storageError as Error).message || '未知错误' }}。点上方「重新扫描」重试。
+      <EmptyBox v-if="!storageData && storageBusy" text="正在读取存储扫描结果…" />
+      <NAlert v-else-if="storageError" :type="storageData ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        存储扫描失败。<template v-if="storageData">当前显示上次读取的结果。</template>{{ (storageError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="storageBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="storageAlert" :type="storageAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ storageAlert.text }}
@@ -2340,7 +2395,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         </span>
         <span class="st-chip"><i>分区总量</i>{{ diskInfo.total_human || '—' }}</span>
         <span class="st-chip" :class="{ err: tightMounts.length > 0 }">
-          <i>挂载点</i>{{ mountRows.length }} 个<template v-if="tightMounts.length"> · {{ tightMounts.length }} 处吃紧</template><template v-else-if="mountData.omitted">（另有 {{ mountData.omitted }} 个未列）</template>
+          <i>挂载点</i>{{ mountData.ok === false ? '读不到' : `${mountRows.length} 个` }}<template v-if="tightMounts.length"> · {{ tightMounts.length }} 处吃紧</template><template v-else-if="mountData.omitted">（另有 {{ mountData.omitted }} 个未列）</template>
         </span>
         <span class="st-chip"><i>systemd 日志</i>{{ storageData.journal?.bytes_human ?? '读不到' }}</span>
         <span class="st-chip"><i>合计</i>{{ storageCounts.bytes_total_human }} / {{ storageCounts.roots }} 个目录</span>
@@ -2355,19 +2410,19 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
 
       <NDataTable
-        :columns="rootColumns" :data="storageRoots" size="small" :bordered="false"
-        :loading="storageBusy && !storageData" :scroll-x="'auto'"
+        v-if="storageData" :columns="rootColumns" :data="storageRoots" size="small" :bordered="false"
+        :scroll-x="'auto'"
         :max-height="storageRoots.length ? tableH : undefined" :pagination="false"
         :row-key="(r: any) => r.path" class="cp-tbl tbl-roots"
       >
         <template #empty>
-          <EmptyBox :text="storageError && !storageData ? '存储扫描失败，点上方「重新扫描」重试' : '没有可扫描的目录：数据目录与 CP_FILE_ROOTS 都读不到'" />
+          <EmptyBox text="未获取到可扫描的目录" />
         </template>
       </NDataTable>
 
       <div v-if="storageData" class="st-block">
         <span class="section-title">
-          <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-brand-soft)" /> 挂载点
+          <NIcon :component="icons.LayersOutline" :size="16" color="var(--cp-text-dim)" /> 挂载点
         </span>
         <NText depth="3" class="st-src">
           <template v-if="mountData.ok === false">{{ mountData.reason || '读不到挂载点表' }}</template>
@@ -2377,7 +2432,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
       <NDataTable
         v-if="storageData" :columns="mountColumns" :data="mountRows" size="small" :bordered="false"
-        :loading="storageBusy && !storageData" :scroll-x="'auto'" :pagination="false"
+        :scroll-x="'auto'" :pagination="false"
         :row-key="(r: any) => r.path" class="cp-tbl tbl-mounts"
       >
         <template #empty>
@@ -2385,31 +2440,31 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         </template>
       </NDataTable>
 
-      <div class="st-block">
+      <div v-if="storageData" class="st-block">
         <span class="section-title">
-          <NIcon :component="icons.AlertCircleOutline" :size="15" color="var(--cp-brand-soft)" /> 判词
+          <NIcon :component="icons.AlertCircleOutline" :size="16" color="var(--cp-text-dim)" /> 检查结果
         </span>
         <NButton
           v-if="infoFindings.length"
           size="tiny" :quaternary="onlySerious" :type="onlySerious ? 'default' : 'primary'"
           @click="onlySerious = !onlySerious"
         >
-          {{ onlySerious ? `展开 ${infoFindings.length} 条「知道就好」` : '只看在意的' }}
+          {{ onlySerious ? `展开 ${infoFindings.length} 条「知道就好」` : '隐藏提示项' }}
         </NButton>
       </div>
       <NDataTable
-        :columns="storageFindingColumns" :data="shownFindings" size="small" :bordered="false"
-        :loading="storageBusy && !storageData" :scroll-x="'auto'" :pagination="pager(shownFindings.length, storagePaging)"
+        v-if="storageData" :columns="storageFindingColumns" :data="shownFindings" size="small" :bordered="false"
+        :scroll-x="'auto'" :pagination="pager(shownFindings.length, storagePaging)"
         :row-key="(r: any) => r.id" class="cp-tbl tbl-findings"
       >
         <template #empty>
-          <EmptyBox :text="onlySerious && infoFindings.length ? '要紧的没有，值得处理的也没有' : '没有异常占用'" />
+          <EmptyBox :text="onlySerious && infoFindings.length ? '仅有提示项，可展开查看' : '本次扫描未列出存储处理建议'" />
         </template>
       </NDataTable>
 
       <div v-if="bigFiles.length" class="st-block">
         <span class="section-title">
-          <NIcon :component="icons.DocumentTextOutline" :size="15" color="var(--cp-brand-soft)" />
+          <NIcon :component="icons.DocumentTextOutline" :size="16" color="var(--cp-text-dim)" />
           最大的 {{ bigFiles.length }} 个文件
         </span>
         <NText depth="3" class="st-src">只点名，不替你判断它还需不需要</NText>
@@ -2425,13 +2480,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NText v-if="memData" depth="3" class="mm-time">
             采样于 {{ fmtDateTime(memData.as_of) }}<template v-if="memData.cached">（缓存）</template>
           </NText>
-          <NButton size="small" tertiary :loading="memBusy" :icon="icon('RefreshOutline', 14)" @click="refreshMemory">刷新</NButton>
-          <NButton size="small" :loading="sampling" :disabled="sampling" :icon="icon('SyncOutline', 14)" @click="resample">重新采样</NButton>
+          <NButton size="small" tertiary :loading="memBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshMemory)">刷新</NButton>
+          <NButton size="small" :loading="sampling" :disabled="memBusy" :icon="icon('SyncOutline', 16)" @click="resample">重新采样</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!memData && memError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        内存探测失败：{{ (memError as Error).message || '未知错误' }}。点上方「重新采样」重试。
+      <EmptyBox v-if="!memData && memBusy" text="正在读取内存探测结果…" />
+      <NAlert v-else-if="memError" :type="memData ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        内存探测失败。<template v-if="memData">当前显示上次读取的结果。</template>{{ (memError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="memBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="memAlert" :type="memAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ memAlert.text }}
@@ -2479,32 +2538,32 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         <div v-for="(n, i) in memData.notes" :key="i" class="mm-note">{{ n }}</div>
       </div>
 
-      <div class="mm-block">
+      <div v-if="memData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.AlertCircleOutline" :size="15" color="var(--cp-brand-soft)" /> 判词
+          <NIcon :component="icons.AlertCircleOutline" :size="16" color="var(--cp-text-dim)" /> 检查结果
         </span>
-        <NText depth="3" class="mm-src">先说结论：有没有正在缺内存、谁最该被看一眼、内核杀没杀过人</NText>
+        <NText depth="3" class="mm-src">内存压力、单元上限与 OOM 记录</NText>
         <NButton
           v-if="memInfoFindings.length"
           size="tiny" :quaternary="memOnlySerious" :type="memOnlySerious ? 'default' : 'primary'"
           @click="memOnlySerious = !memOnlySerious"
         >
-          {{ memOnlySerious ? `展开 ${memInfoFindings.length} 条「知道就好」` : '只看在意的' }}
+          {{ memOnlySerious ? `展开 ${memInfoFindings.length} 条「知道就好」` : '隐藏提示项' }}
         </NButton>
       </div>
       <NDataTable
-        :columns="memFindingColumns" :data="memShownFindings" size="small" :bordered="false"
-        :loading="memBusy && !memData" :scroll-x="'auto'" :pagination="pager(memShownFindings.length, memPaging)"
+        v-if="memData" :columns="memFindingColumns" :data="memShownFindings" size="small" :bordered="false"
+        :scroll-x="'auto'" :pagination="pager(memShownFindings.length, memPaging)"
         :row-key="(r: any) => r.id" class="cp-tbl tbl-mem-findings"
       >
         <template #empty>
-          <EmptyBox :text="memOnlySerious && memInfoFindings.length ? '要紧的没有，值得处理的也没有' : '没有异常：既没在换页，也没人顶到上限'" />
+          <EmptyBox :text="memOnlySerious && memInfoFindings.length ? '仅有提示项，可展开查看' : '本次采样未列出内存处理建议'" />
         </template>
       </NDataTable>
 
       <div v-if="memData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.CubeOutline" :size="15" color="var(--cp-brand-soft)" /> 谁拿着这些内存
+          <NIcon :component="icons.CubeOutline" :size="16" color="var(--cp-text-dim)" /> 谁拿着这些内存
         </span>
         <NText depth="3" class="mm-src">
           <template v-if="unitBlock.ok === false">{{ unitBlock.reason || '读不到 cgroup' }}</template>
@@ -2515,7 +2574,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
       <NDataTable
         v-if="memData" :columns="unitColumns" :data="unitRows" size="small" :bordered="false"
-        :loading="memBusy && !memData" :scroll-x="'auto'" :pagination="false"
+        :scroll-x="'auto'" :pagination="false"
         :max-height="unitRows.length ? tableH : undefined" :row-key="(r: any) => r.unit"
         class="cp-tbl tbl-mem-units"
       >
@@ -2526,7 +2585,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <div v-if="memData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.PulseOutline" :size="15" color="var(--cp-brand-soft)" /> 按 RSS 的前几名进程
+          <NIcon :component="icons.PulseOutline" :size="16" color="var(--cp-text-dim)" /> 按 RSS 的前几名进程
         </span>
         <NText depth="3" class="mm-src">
           <template v-if="procBlock.ok === false">{{ procBlock.reason || '读不到 /proc' }}</template>
@@ -2537,7 +2596,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
       <NDataTable
         v-if="memData" :columns="procColumns" :data="procRows" size="small" :bordered="false"
-        :loading="memBusy && !memData" :scroll-x="'auto'" :pagination="false"
+        :scroll-x="'auto'" :pagination="false"
         :max-height="procRows.length ? tableH : undefined" :row-key="(r: any) => r.pid"
         class="cp-tbl tbl-mem-procs"
       >
@@ -2548,7 +2607,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <div v-if="memKilled" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.WarningOutline" :size="15" color="var(--cp-err)" /> OOM 名单
+          <NIcon :component="icons.WarningOutline" :size="16" color="var(--cp-err)" /> OOM 名单
         </span>
         <NText depth="3" class="mm-src">
           <template v-if="oomBlock.source === 'counter-only'">{{ oomBlock.reason || '只有次数，没有受害者' }}</template>
@@ -2573,7 +2632,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <div v-if="swapDevs.length" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-brand-soft)" /> swap 设备
+          <NIcon :component="icons.LayersOutline" :size="16" color="var(--cp-text-dim)" /> swap 设备
         </span>
         <NText depth="3" class="mm-src">写进去的不会自己回来；这台机器上真能用的换出空间就这几行</NText>
       </div>
@@ -2588,13 +2647,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
           <NText v-if="pendData" depth="3" class="mm-time">
             扫描于 {{ fmtDateTime(pendData.as_of) }}<template v-if="pendData.cached">（缓存）</template>
           </NText>
-          <NButton size="small" tertiary :loading="pendBusy" :icon="icon('RefreshOutline', 14)" @click="refreshPending">刷新</NButton>
-          <NButton size="small" :loading="rescanning" :disabled="rescanning" :icon="icon('SyncOutline', 14)" @click="rescanPending">重新扫描</NButton>
+          <NButton size="small" tertiary :loading="pendBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshPending)">刷新</NButton>
+          <NButton size="small" :loading="rescanning" :disabled="pendBusy" :icon="icon('SyncOutline', 16)" @click="rescanPending">重新扫描</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!pendData && pendError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        改动对账失败：{{ (pendError as Error).message || '未知错误' }}。点上方「重新扫描」重试。
+      <EmptyBox v-if="!pendData && pendBusy" text="正在读取改动对账结果…" />
+      <NAlert v-else-if="pendError" :type="pendData ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        改动对账失败。<template v-if="pendData">当前显示上次读取的结果。</template>{{ (pendError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="pendBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="pendAlert" :type="pendAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ pendAlert.text }}
@@ -2644,32 +2707,32 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         <div v-for="(n, i) in pendData.notes" :key="i" class="mm-note">{{ n }}</div>
       </div>
 
-      <div class="mm-block">
+      <div v-if="pendData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.AlertCircleOutline" :size="15" color="var(--cp-brand-soft)" /> 判词
+          <NIcon :component="icons.AlertCircleOutline" :size="16" color="var(--cp-text-dim)" /> 检查结果
         </span>
-        <NText depth="3" class="mm-src">先说结论：哪一份改动还没进到正在跑的东西里、什么时候重启才算补上</NText>
+        <NText depth="3" class="mm-src">运行中的内核、进程映射与待重载配置</NText>
         <NButton
           v-if="pendInfoFindings.length"
           size="tiny" :quaternary="pendOnlySerious" :type="pendOnlySerious ? 'default' : 'primary'"
           @click="pendOnlySerious = !pendOnlySerious"
         >
-          {{ pendOnlySerious ? `展开 ${pendInfoFindings.length} 条「知道就好」` : '只看在意的' }}
+          {{ pendOnlySerious ? `展开 ${pendInfoFindings.length} 条「知道就好」` : '隐藏提示项' }}
         </NButton>
       </div>
       <NDataTable
-        :columns="pendFindingColumns" :data="pendShownFindings" size="small" :bordered="false"
-        :loading="pendBusy && !pendData" :scroll-x="'auto'" :pagination="pager(pendShownFindings.length, pendPaging)"
+        v-if="pendData" :columns="pendFindingColumns" :data="pendShownFindings" size="small" :bordered="false"
+        :scroll-x="'auto'" :pagination="pager(pendShownFindings.length, pendPaging)"
         :row-key="(r: any) => r.id" class="cp-tbl tbl-pend-findings"
       >
         <template #empty>
-          <EmptyBox :text="pendData && pendData.unreadable && pendData.unreadable.length ? '该出声的读不到，别把这一页读成「没有问题」' : '没有异常：装上去的都在跑着的那份里'" />
+          <EmptyBox :text="pendOnlySerious && pendInfoFindings.length ? '仅有提示项，可展开查看' : '本次扫描未列出待处理的改动'" />
         </template>
       </NDataTable>
 
       <div v-if="pendData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.CubeOutline" :size="15" color="var(--cp-brand-soft)" /> 还在跑旧文件的进程
+          <NIcon :component="icons.CubeOutline" :size="16" color="var(--cp-text-dim)" /> 还在跑旧文件的进程
         </span>
         <NText depth="3" class="mm-src">
           <template v-if="staleInfo.ok === false">{{ staleInfo.reason || '读不到 /proc' }}</template>
@@ -2680,7 +2743,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
       <NDataTable
         v-if="pendData" :columns="staleUnitColumns" :data="staleRows" size="small" :bordered="false"
-        :loading="pendBusy && !pendData" :scroll-x="'auto'" :pagination="false"
+        :scroll-x="'auto'" :pagination="false"
         :max-height="staleRows.length ? tableH : undefined" :row-key="(r: any) => `${r.unit}|${r.cmd}`"
         class="cp-tbl tbl-pend-units"
       >
@@ -2691,7 +2754,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <div v-if="pendData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.RefreshOutline" :size="15" color="var(--cp-brand-soft)" /> 配置和 unit 改过之后
+          <NIcon :component="icons.RefreshOutline" :size="16" color="var(--cp-text-dim)" /> 配置和 unit 改过之后
         </span>
         <NText depth="3" class="mm-src">
           比的是「盘上最新的 mtime」和「进程被重载的时刻」：nginx 拿最晚启动的 worker 比（<code>nginx -s reload</code> 只换 worker、不换 master，拿 master 比会把已经 reload 过的判成没 reload），sshd 拿主进程比，unit 文件直接问 systemctl 的 NeedDaemonReload。
@@ -2709,13 +2772,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
             采样于 {{ fmtDateTime(ldData.as_of) }}<template v-if="ldData.cached">（缓存）</template>
             · 采样 {{ ldData.window_sec }} 秒
           </NText>
-          <NButton size="small" tertiary :loading="ldBusy" :icon="icon('RefreshOutline', 14)" @click="refreshLoad">刷新</NButton>
-          <NButton size="small" :loading="reprofiling" :disabled="reprofiling" :icon="icon('SyncOutline', 14)" @click="reprofile">重新采样</NButton>
+          <NButton size="small" tertiary :loading="ldBusy" :icon="icon('RefreshOutline', 16)" @click="refreshTab(refreshLoad)">刷新</NButton>
+          <NButton size="small" :loading="reprofiling" :disabled="ldBusy" :icon="icon('SyncOutline', 16)" @click="reprofile">重新采样</NButton>
         </div>
       </template>
 
-      <NAlert v-if="!ldData && ldError" type="error" :bordered="false" style="margin-bottom: var(--space-3)">
-        负载探测失败：{{ (ldError as Error).message || '未知错误' }}。点上方「重新采样」重试。
+      <EmptyBox v-if="!ldData && ldBusy" text="正在读取负载探测结果…" />
+      <NAlert v-else-if="ldError" :type="ldData ? 'warning' : 'error'" class="svc-read-note" role="alert" :bordered="false">
+        负载探测失败。<template v-if="ldData">当前显示上次读取的结果。</template>{{ (ldError as Error).message || '请稍后重试' }}
+      </NAlert>
+      <NAlert v-else-if="ldBusy" type="info" class="svc-read-note" role="status" :bordered="false">
+        正在刷新，当前显示上次读取的结果。
       </NAlert>
       <NAlert v-else-if="ldAlert" :type="ldAlert.type" :bordered="false" style="margin-bottom: var(--space-3)">
         {{ ldAlert.text }}
@@ -2770,32 +2837,32 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         <div v-for="(n, i) in ldData.notes" :key="i" class="mm-note">{{ n }}</div>
       </div>
 
-      <div class="mm-block">
+      <div v-if="ldData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.AlertCircleOutline" :size="15" color="var(--cp-brand-soft)" /> 判词
+          <NIcon :component="icons.AlertCircleOutline" :size="16" color="var(--cp-text-dim)" /> 检查结果
         </span>
-        <NText depth="3" class="mm-src">先说结论：这份忙是 CPU 不够还是在等 IO、有没有被自己的配额压住</NText>
+        <NText depth="3" class="mm-src">CPU 排队、IO 等待与配额限流</NText>
         <NButton
           v-if="ldInfoFindings.length"
           size="tiny" :quaternary="ldOnlySerious" :type="ldOnlySerious ? 'default' : 'primary'"
           @click="ldOnlySerious = !ldOnlySerious"
         >
-          {{ ldOnlySerious ? `展开 ${ldInfoFindings.length} 条「知道就好」` : '只看在意的' }}
+          {{ ldOnlySerious ? `展开 ${ldInfoFindings.length} 条「知道就好」` : '隐藏提示项' }}
         </NButton>
       </div>
       <NDataTable
-        :columns="ldFindingColumns" :data="ldShownFindings" size="small" :bordered="false"
-        :loading="ldBusy && !ldData" :scroll-x="'auto'" :pagination="pager(ldShownFindings.length, ldPaging)"
+        v-if="ldData" :columns="ldFindingColumns" :data="ldShownFindings" size="small" :bordered="false"
+        :scroll-x="'auto'" :pagination="pager(ldShownFindings.length, ldPaging)"
         :row-key="(r: any) => r.id" class="cp-tbl tbl-ld-findings"
       >
         <template #empty>
-          <EmptyBox :text="ldData && (ldData.unreadable || []).length ? '该出声的读不到，别把这一页读成「没有问题」' : '没有异常：每核排队不高、没有任务卡在不可中断，也没有单元被配额压住'" />
+          <EmptyBox :text="ldOnlySerious && ldInfoFindings.length ? '仅有提示项，可展开查看' : '本次采样未列出负载处理建议'" />
         </template>
       </NDataTable>
 
       <div v-if="ldData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.PulseOutline" :size="15" color="var(--cp-brand-soft)" /> 这一秒谁在占 CPU
+          <NIcon :component="icons.PulseOutline" :size="16" color="var(--cp-text-dim)" /> 这一秒谁在占 CPU
         </span>
         <NText depth="3" class="mm-src">
           <template v-if="procInfo.ok === false">{{ procInfo.reason || '读不到 /proc' }}</template>
@@ -2807,7 +2874,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
       <NDataTable
         v-if="ldData" :columns="busyColumns" :data="busyRows" size="small" :bordered="false"
-        :loading="ldBusy && !ldData" :scroll-x="'auto'" :pagination="false"
+        :scroll-x="'auto'" :pagination="false"
         :max-height="busyRows.length ? tableH : undefined" :row-key="(r: any) => r.pid"
         class="cp-tbl tbl-ld-busy"
       >
@@ -2818,7 +2885,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <div v-if="ldData && (procInfo.blocked_total ?? 0) > 0" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.WarningOutline" :size="15" :color="blockedTone === 'err' ? 'var(--cp-err)' : 'var(--cp-warn)'" /> 没在睡的任务（D 与 R）
+          <NIcon :component="icons.WarningOutline" :size="16" :color="blockedTone === 'err' ? 'var(--cp-err)' : 'var(--cp-warn)'" /> 没在睡的任务（D 与 R）
         </span>
         <NText depth="3" class="mm-src">
           D 是不可中断睡眠（多半在等磁盘，算进 load 但不算 CPU 忙），R 是正在跑或已在 run queue 里等。<template v-if="(procInfo.blocked_total ?? 0) > stateRows.length">这一轮列了 {{ stateRows.length }} 个，还有 {{ (procInfo.blocked_total ?? 0) - stateRows.length }} 个没列出来。</template>
@@ -2832,7 +2899,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 
       <div v-if="ldData" class="mm-block">
         <span class="section-title">
-          <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-brand-soft)" /> 配额与限流
+          <NIcon :component="icons.LayersOutline" :size="16" color="var(--cp-text-dim)" /> 配额与限流
         </span>
         <NText depth="3" class="mm-src">
           <template v-if="quotaInfo.ok === false">{{ quotaInfo.reason || '读不到 /sys/fs/cgroup' }}</template>
@@ -2844,7 +2911,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
       </div>
       <NDataTable
         v-if="ldData" :columns="quotaColumns" :data="quotaRows" size="small" :bordered="false"
-        :loading="ldBusy && !ldData" :scroll-x="'auto'" :pagination="false"
+        :scroll-x="'auto'" :pagination="false"
         :max-height="quotaRows.length ? tableH : undefined" :row-key="(r: any) => r.unit"
         class="cp-tbl tbl-ld-quota"
       >
@@ -2853,7 +2920,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
         </template>
       </NDataTable>
     </CpToolbarCard>
-    <CpToolbarCard v-else :title="logUnit ? `${logUnit} · journalctl 实时日志` : '单元日志'" style="margin-top: 10px">
+    <CpToolbarCard v-else :title="logUnit ? `${logUnit} · journalctl 实时日志` : '单元日志'" style="margin-top: var(--space-4)">
       <!-- LogStream 只在挂载时开流、不 watch urlPath：换 unit 必须重挂载，否则旧 SSE 还在推上一个服务的日志 -->
       <LogStream v-if="logUnit" :key="logUnit" :url-path="`/system/services/${encodeURIComponent(logUnit)}/logs`" class="svc-log" />
       <EmptyBox v-else text="在「系统服务」页点击服务名查看实时日志" />
@@ -2864,7 +2931,17 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 </template>
 
 <style scoped>
-.svc-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.svc-read-note { margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.svc-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.svc-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: var(--space-3);
+  color: var(--cp-text-dim);
+  font-size: var(--fs-sm);
+}
 .svc-filter { width: 300px; }
 .svc-search { width: 180px; }
 /* 系统补丁：chip 摘要 + 可复制的升级命令。命令一定给横向滚动条，
@@ -2873,8 +2950,8 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .pt-time { font-size: var(--fs-xs); }
 .pt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
 .pt-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px;
-  border-radius: var(--radius-md); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
+  display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 8px;
+  border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
 }
 .pt-chip i { font-style: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 .pt-chip.warn { color: var(--cp-warn); }
@@ -2895,8 +2972,8 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .px-time { font-size: var(--fs-xs); }
 .px-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
 .px-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px;
-  border-radius: var(--radius-md); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
+  display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 8px;
+  border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
 }
 .px-chip i { font-style: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 .px-chip.warn { color: var(--cp-warn); }
@@ -2924,15 +3001,15 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .ls-time { font-size: var(--fs-xs); }
 .ls-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
 .ls-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; max-width: 100%;
-  border-radius: var(--radius-md); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
+  display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 8px; max-width: 100%;
+  border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
 }
 .ls-chip i { font-style: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 .ls-chip.warn { color: var(--cp-warn); }
 .ls-chip.err { color: var(--cp-err); }
 .ls-ips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 var(--space-3); }
 .ls-ip {
-  display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px;
+  display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 8px;
   border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-xs);
 }
 .ls-ip b { color: var(--cp-text-dim); font-weight: 500; }
@@ -2943,7 +3020,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .ls-ip-op { margin-left: 2px; }
 .ls-notes { margin: -4px 0 var(--space-3); }
 .ls-note { font-size: var(--fs-xs); color: var(--cp-text-dim); line-height: 1.7; }
-.ls-block { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: var(--space-3) 0 6px; }
+.ls-block { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: var(--space-3) 0 6px; }
 .ls-src { font-size: var(--fs-xs); }
 .ls-acc { display: grid; gap: 4px; margin-bottom: var(--space-3); }
 .ls-acc-line { font-size: var(--fs-sm); color: var(--cp-text); }
@@ -2964,6 +3041,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 @media (max-width: 1024px) {
   .svc-toolbar { flex-wrap: wrap; justify-content: flex-start; gap: 12px; }
   .svc-filter, .svc-search { flex: 1 1 220px; max-width: 300px; width: auto; }
+  .svc-filter :deep(.n-base-selection-tags) { padding-right: 48px; }
 }
 /* 存储占用：分区余量 + 每个根的量与构成 + 判词。格子里的类同样走 .cp-tbl :deep，
    理由和上面登录安全一样——h() 生成的节点拿不到本组件的 data-v 作用域。 */
@@ -2974,35 +3052,35 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .cp-tbl :deep(.st-bar i) { display: block; height: 100%; border-radius: 2px; background: var(--cp-brand-soft); }
 /* 90% 以上才染红，和后端判词用的是同一条线：条子比判词先红，人就会去查一条其实不要紧的盘。 */
 .cp-tbl :deep(.st-bar i.hot) { background: var(--cp-err); }
-.cp-tbl :deep(.st-pieces) { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.cp-tbl :deep(.st-pieces) { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .cp-tbl :deep(.st-piece) {
-  display: inline-flex; align-items: baseline; gap: 5px; max-width: 100%; padding: 2px 7px;
+  display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 2px 7px;
   border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-xs); color: var(--cp-text);
 }
 .cp-tbl :deep(.st-piece code) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
 .cp-tbl :deep(.st-piece b) { font-weight: 500; color: var(--cp-text-dim); }
 .cp-tbl :deep(.st-piece.rest) { background: transparent; color: var(--cp-text-mute); }
-.cp-tbl :deep(.st-marks) { display: flex; flex-direction: column; gap: 3px; }
+.cp-tbl :deep(.st-marks) { display: flex; flex-direction: column; gap: 4px; }
 .cp-tbl :deep(.st-mark) { font-size: var(--fs-xs); color: var(--cp-warn); line-height: 1.6; }
 .cp-tbl :deep(.st-mark.mute) { color: var(--cp-text-mute); }
 .cp-tbl :deep(.st-fix) { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cp-tbl :deep(.st-fix-cmd) {
-  flex: 0 1 auto; min-width: 0; padding: 3px 7px; border-radius: var(--radius-sm);
+  flex: 0 1 auto; min-width: 0; padding: 4px 8px; border-radius: var(--radius-sm);
   background: var(--cp-bg-soft); font-size: var(--fs-xs); overflow-x: auto; white-space: nowrap;
 }
 .st-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .st-time { font-size: var(--fs-xs); }
 .st-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
 .st-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 4px 10px;
-  border-radius: var(--radius-md); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
+  display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 4px 8px;
+  border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
 }
 .st-chip i { font-style: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 .st-chip.warn { color: var(--cp-warn); }
 .st-chip.err { color: var(--cp-err); }
 .st-notes { margin: -4px 0 var(--space-3); }
 .st-note { font-size: var(--fs-xs); color: var(--cp-text-dim); line-height: 1.7; }
-.st-block { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: var(--space-3) 0 6px; }
+.st-block { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: var(--space-3) 0 6px; }
 .st-src { font-size: var(--fs-xs); }
 @media (max-width: 767px) {
   .st-toolbar { justify-content: flex-start; }
@@ -3019,8 +3097,8 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .mm-time { font-size: var(--fs-xs); }
 .mm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
 .mm-chip {
-  display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 4px 10px;
-  border-radius: var(--radius-md); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
+  display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 4px 8px;
+  border-radius: var(--radius-sm); background: var(--cp-bg-soft); font-size: var(--fs-sm); color: var(--cp-text);
 }
 .mm-chip i { font-style: normal; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 .mm-chip.warn { color: var(--cp-warn); }
@@ -3029,7 +3107,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .mm-tun { display: flex; flex-wrap: wrap; gap: 14px; margin: -6px 0 var(--space-3); font-size: var(--fs-xs); color: var(--cp-text-dim); }
 .mm-notes { margin: -4px 0 var(--space-3); }
 .mm-note { font-size: var(--fs-xs); color: var(--cp-text-dim); line-height: 1.7; }
-.mm-block { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: var(--space-3) 0 6px; }
+.mm-block { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: var(--space-3) 0 6px; }
 .mm-src { font-size: var(--fs-xs); }
 /* 一个单元可以踩着好几份被替换的文件，逐份之间要有分隔：整行给路径，不截断。
    和下面那组一样：格子里的内容是 h() 生成的，没有本组件的 scope id，不走 :deep 这条规则就静默丢掉 */
@@ -3054,7 +3132,7 @@ const loginPaging = { pageSize: 10, showSizePicker: false, showQuickJumper: fals
 .ld-split { display: flex; width: 100%; height: 14px; overflow: hidden; border-radius: var(--radius-sm); background: var(--cp-bg-soft); }
 .ld-split i { display: block; height: 100%; min-width: 2px; }
 .ld-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: var(--fs-xs); color: var(--cp-text-dim); }
-.ld-key { display: inline-flex; align-items: center; gap: 5px; }
+.ld-key { display: inline-flex; align-items: center; gap: 4px; }
 .ld-key b { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 .ld-key em { font-style: normal; color: var(--cp-text-mute); }
 .ld-key.mute { color: var(--cp-text-mute); }

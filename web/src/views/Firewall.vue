@@ -24,7 +24,7 @@ const api = {
 
 const msg = useMessage();
 const isAdmin = computed(() => getRole() === 'admin');
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 const st = ref<any>(null);
 const loadError = ref('');
@@ -291,7 +291,7 @@ const rangeHint = computed(() => {
 
 <template>
   <div>
-    <PageHeader title="防火墙" sub="直接管理本机的 ufw / firewalld 规则。面板会守住 SSH、面板自己的入口端口和你当前正在使用的端口，删掉它们会立刻把自己关在门外，这类操作一律被拒绝。">
+    <PageHeader title="防火墙" sub="管理本机 ufw / firewalld 规则。面板会拒绝可能切断 SSH、面板入口或当前连接的操作。">
       <template #actions>
         <NTag v-if="st" size="small" :bordered="false" :type="headType">
           {{ headStatus ? `${toolLabel} · ${headStatus}` : toolLabel }}
@@ -320,7 +320,7 @@ const rangeHint = computed(() => {
     <NCard size="small" style="margin-bottom: var(--space-4)">
       <template #header>
         <span class="section-title">
-          <NIcon :component="icons.ShieldCheckmarkOutline" :size="15" color="var(--cp-brand-soft)" /> 状态
+          <NIcon :component="icons.ShieldCheckmarkOutline" :size="16" color="var(--cp-text-dim)" /> 状态
         </span>
       </template>
       <NSpace :size="20" wrap>
@@ -366,7 +366,7 @@ const rangeHint = computed(() => {
     <NCard size="small" style="margin-bottom: var(--space-4)">
       <template #header>
         <span class="section-title">
-          <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-ok)" /> 规则
+          <NIcon :component="icons.LayersOutline" :size="16" color="var(--cp-ok)" /> 规则
           <NText depth="3" style="font-size: var(--fs-2xs); margin-left: 6px">
             {{ rulesBad ? '这一份表没读到，空表不等于「机器上没有放行规则」'
                : (isFirewalld ? '运行期配置；新增会同时写入 permanent 并重载' : '来自 ufw 的编号表，编号会随删除前移') }}
@@ -490,7 +490,7 @@ const rangeHint = computed(() => {
 }
 .kv { display: flex; flex-direction: column; gap: 2px; min-width: 92px; }
 .kv .k { font-size: var(--fs-2xs); color: var(--cp-text-mute); }
-.kv .v { font-size: var(--fs-sm); color: var(--cp-text); }
+.kv .v { font-size: var(--fs-md); font-variant-numeric: tabular-nums; color: var(--cp-text); }
 .v-unknown { color: var(--cp-warn); }
 .blind-title { font-size: var(--fs-sm); font-weight: 600; }
 .blind-body { margin-top: 4px; font-size: var(--fs-xs); line-height: 1.6; }
@@ -509,11 +509,11 @@ const rangeHint = computed(() => {
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--cp-line);
-  border-radius: var(--radius-sm);
-  background: var(--cp-bg-2);
+  border-radius: var(--radius);
+  background: var(--cp-bg-1);
 }
 .rule-main { min-width: 0; overflow-wrap: anywhere; }
-.rule-to { font-size: var(--fs-sm); font-weight: 550; }
+.rule-to { font-size: var(--fs-sm); font-weight: 500; }
 .rule-side { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 @media (max-width: 900px) {
   /* .cp-op 把横向内边距清成 0，两字的删除按钮实测 28x44，拇指点不准。
@@ -522,7 +522,7 @@ const rangeHint = computed(() => {
 }
 @media (max-width: 540px) {
   .field { flex-direction: column; align-items: stretch; gap: 6px; }
-  .field .lab { width: auto; flex: auto; font-size: var(--fs-sm); font-weight: 550; }
+  .field .lab { width: auto; flex: auto; font-size: var(--fs-sm); font-weight: 500; }
   .field .lab:empty { display: none; }
   .field > :deep(.n-input) { width: 100% !important; }
   .rule-card { flex-wrap: wrap; }

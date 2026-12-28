@@ -1,7 +1,5 @@
 <script setup lang="ts">
 // 品牌标记：与 web/public/favicon.svg、assets/logo.svg 同一套几何（64 网格）。
-// 底板用 CSS 渐变而不是 SVG <linearGradient>：同页会渲染多个实例，重复的 gradient id
-// 会互相抢引用，而且这样色值仍然只有 style.css 一处。
 withDefaults(defineProps<{ size?: number }>(), { size: 28 });
 </script>
 
@@ -28,8 +26,7 @@ withDefaults(defineProps<{ size?: number }>(), { size: 28 });
   display: block;
   flex-shrink: 0;
   border-radius: 23%;
-  background: var(--gradient-brand);
-  box-shadow: var(--shadow-glow);
+  background: var(--cp-logo);
   overflow: hidden;
 }
 .logo-mark svg {

@@ -9,7 +9,7 @@ import { NButton, UNKNOWN_LABEL, cellText, unitTag } from '../ui';
 import { api, repoHref, siteHref, getRole } from '../api';
 import { icon, icons } from '../icons';
 import { useDelayedRefresh } from '../composables/useDelayedRefresh';
-import { fmtBytes } from '../composables/useFormat';
+import { fmtBytes, fmtDateTime } from '../composables/useFormat';
 import { invalidateCache } from '../composables/useCachedFetch';
 import LogStream from '../components/LogStream.vue';
 import EmptyBox from '../components/EmptyBox.vue';
@@ -32,7 +32,9 @@ const depsHasMore = ref(false);
 const depsLoadingMore = ref(false);
 // 部署记录读取失败的第三态：空列表和"读不到"不是一回事，画成"暂无部署记录"会让人以为应用从没部署过。
 const depsErr = ref('');
-const depLog = ref<any>(null);
+const depsLoading = ref(false);
+const depStatus: Record<string, string> = { success: '成功', failed: '失败', running: '部署中' };
+const depLog = ref<{ id: number; loading: boolean; log?: string; error?: string } | null>(null);
 // 延迟刷新走共享实现：本页多处写成 `await api.xxx(); later(load, 600)`，
 // 自建 timers 数组在 dispose 时定时器往往还没挂上，接口回来照样刷新，
 // 于是在别的页面上多发请求、把不相干的错误 toast 打过去。
@@ -312,7 +314,7 @@ async function loadPg() {
   }
 }
 
-const ico = (name: string, size = 14) => icon(name, size);
+const ico = (name: string, size = 16) => icon(name, size);
 
 async function load() {
   const requested = id;
@@ -337,6 +339,7 @@ async function load() {
   }
   // 部署记录单独 try/catch：应用主体已经取到手了，/deployments 抖动不该把整页
   // 从可读可操作换成「加载应用详情失败」——那是把一次副数据读取失败说成主数据没了。
+  depsLoading.value = true;
   try {
     const page = await api.deployments(requested);
     if (requested !== id) return;
@@ -347,6 +350,8 @@ async function load() {
   } catch (e: any) {
     if (requested !== id) return;
     depsErr.value = e?.message || '部署记录读取失败';
+  } finally {
+    if (requested === id) depsLoading.value = false;
   }
   loadNginx();
   loadPg();
@@ -435,6 +440,7 @@ async function pollDeps() {
   // 轮询是 setTimeout 里跑的，失败若不在这里吞掉就变成未处理的 promise rejection：
   // 界面上部署记录停在旧数据、也没有任何提示。
   let page: any;
+  depsLoading.value = true;
   try {
     page = await api.deployments(requested);
   } catch (e: any) {
@@ -442,6 +448,8 @@ async function pollDeps() {
     depsErr.value = `部署记录读取失败：${e.message}`;
     msg.error(`部署记录获取失败：${e.message}`);
     return;
+  } finally {
+    if (requested === id) depsLoading.value = false;
   }
   if (requested !== id) return;
   deps.value = page.rows;
@@ -483,16 +491,18 @@ async function loadMoreDeps() {
   }
 }
 async function viewDep(depId: number) {
-  const requested = id;
+  // 同一应用内也会快速切换记录。只有当前选中的那次请求能更新日志，切换应用时会清空选中项。
+  depLog.value = { id: depId, loading: true };
+  const selected = depLog.value;
   try {
-    const r = await api.deployment(requested, depId);
-    // 浮层是按 depLog 有没有值弹出的：切到别的应用后旧应用的日志回包会把浮层再顶出来，
-    // 标题写的是现在这个应用，内容却是上一个的部署日志。
-    if (requested !== id) return;
-    depLog.value = r;
+    const r = await api.deployment(id, depId);
+    if (depLog.value !== selected) return;
+    selected.log = r.log;
   } catch (e: any) {
-    if (requested !== id) return;
-    msg.error(`部署日志获取失败：${e.message}`);
+    if (depLog.value !== selected) return;
+    selected.error = e.message || '请稍后重试';
+  } finally {
+    selected.loading = false;
   }
 }
 async function act(verb: string) {
@@ -565,6 +575,7 @@ watch(
     depsTotal.value = 0;
     depsHasMore.value = false;
     depsLoadingMore.value = false;
+    depsLoading.value = false;
     depsErr.value = '';
     cancel();   // 切应用时掐掉上一个应用挂着的部署轮询
     load();
@@ -622,13 +633,13 @@ watch(
 
     <NGrid cols="1 m:2" :x-gap="16" :y-gap="16" responsive="screen" item-responsive style="margin-bottom: var(--space-4)">
       <NGridItem span="1">
-        <NCard size="small" class="cp-rise" style="--i: 0">
+        <NCard size="small">
           <template #header><span class="cp-chart-title">基本信息</span></template>
           <DescriptionsCard :items="infoItems" @open-slot="onDescSlot" />
         </NCard>
       </NGridItem>
       <NGridItem span="1">
-        <NCard size="small" class="cp-rise" style="--i: 1">
+        <NCard size="small">
           <template #header>
             <div class="res-head">
               <span class="cp-chart-title">运行状态</span>
@@ -644,7 +655,7 @@ watch(
 
     <NCard v-if="app.components?.length" size="small" class="comp-bar" style="margin-bottom: var(--space-4)">
       <NSpace align="center" :size="10" wrap>
-        <NIcon :component="icons.LayersOutline" :size="15" color="var(--cp-brand-soft)" />
+        <NIcon :component="icons.LayersOutline" :size="16" color="var(--cp-text-dim)" />
         <NText depth="3" style="font-size: var(--fs-xs)">组合项目组件</NText>
         <NButton
           v-for="c in app.components" :key="c.id" size="tiny"
@@ -659,7 +670,7 @@ watch(
 
     <PageTabBar :tabs="panes" :value="tab" @update="(k: string) => (tab = k)" />
 
-    <NCard size="small" class="cp-rise" style="--i: 2; margin-top: var(--space-4)">
+    <NCard size="small" class="cp-card-gap">
       <div v-if="tab === 'config'">
         <NForm label-placement="left" label-width="100" style="max-width: 660px">
           <NSpace vertical :size="12">
@@ -764,26 +775,42 @@ watch(
       </div>
 
       <div v-else-if="tab === 'deploy'">
-        <div class="split-view">
+        <div class="dep-toolbar">
+          <span v-if="deps.length">已列 {{ deps.length }} / 共 {{ depsTotal }} 次 · 开始时间为 UTC</span>
+          <span v-else>部署记录</span>
+          <NButton size="small" tertiary :icon="ico('RefreshOutline')" :loading="depsLoading" :disabled="depsLoading || depsLoadingMore" @click="pollDeps">刷新</NButton>
+        </div>
+        <div v-if="depsErr && deps.length" class="dep-warning" role="alert">
+          本次刷新失败，当前显示上次读取的记录。{{ depsErr }}
+        </div>
+        <EmptyBox v-if="depsLoading && !deps.length" text="正在读取部署记录…" />
+        <EmptyBox v-else-if="!deps.length" :text="depsErr || '暂无部署记录'" />
+        <div v-else class="split-view">
           <div class="dep-list">
-            <!-- 列表只端一页，说清楚「已列几条 / 一共几次」，别让一页当成全部历史 -->
-            <div v-if="deps.length" class="cell-sub cp-prose" style="margin-bottom: var(--space-2)">
-              已列 {{ deps.length }} / 共 {{ depsTotal }} 次
-              <span v-if="depsErr"> · {{ depsErr }}</span>
-            </div>
-            <div v-for="d in deps" :key="d.id" class="dep-item" :class="{ active: depLog?.id === d.id }"
-                 role="button" tabindex="0" :aria-label="`查看部署记录 #${d.id}`"
-                 @click="viewDep(d.id)" @keyup.enter="viewDep(d.id)" @keyup.space.prevent="viewDep(d.id)">
-              <NSpace align="center" justify="space-between" style="width: 100%">
-                <NText depth="3" class="cp-break" style="font-size: var(--fs-xs)">#{{ d.id }} · {{ d.started_at }}</NText>
-                <CpStatusTag :status="d.status === 'running' ? 'installing' : d.status" :text="d.status" />
+            <button v-for="d in deps" :key="d.id" type="button" class="dep-item" :class="{ active: depLog?.id === d.id }"
+                    :aria-pressed="depLog?.id === d.id" :aria-label="`查看部署记录 #${d.id}，${depStatus[d.status] || d.status}，${fmtDateTime(d.started_at)} UTC`"
+                    @click="viewDep(d.id)">
+              <NSpace align="center" justify="space-between" :size="8" :wrap="false">
+                <span class="dep-id">#{{ d.id }}</span>
+                <span class="cp-break">{{ fmtDateTime(d.started_at) }}</span>
+                <CpStatusTag :status="d.status === 'running' ? 'installing' : d.status" :text="depStatus[d.status] || d.status" />
               </NSpace>
-            </div>
-            <EmptyBox v-if="!deps.length" :text="depsErr || '暂无部署记录'" />
-            <NButton v-if="depsHasMore" size="small" tertiary :loading="depsLoadingMore" :disabled="depsLoadingMore" style="margin-top: var(--space-2)" @click="loadMoreDeps">加载更早</NButton>
-            <NButton size="small" tertiary :icon="ico('RefreshOutline')" style="margin-top: var(--space-2)" @click="pollDeps">刷新</NButton>
+            </button>
+            <NButton v-if="depsHasMore" size="small" tertiary block :loading="depsLoadingMore" :disabled="depsLoadingMore || depsLoading" @click="loadMoreDeps">加载更早</NButton>
           </div>
-          <div class="log-view dep-log" :class="{ 'dep-log-empty': !depLog }">{{ depLog?.log || '点击左侧记录查看部署日志' }}</div>
+          <section class="dep-output" aria-label="部署日志">
+            <div v-if="depLog" class="dep-toolbar">
+              <strong>部署日志 #{{ depLog.id }}</strong>
+              <NButton size="small" tertiary :loading="depLog.loading" :disabled="depLog.loading" :icon="ico('RefreshOutline')" @click="viewDep(depLog.id)">重新读取</NButton>
+            </div>
+            <EmptyBox v-if="!depLog" text="选择一条部署记录查看日志" />
+            <EmptyBox v-else-if="depLog.loading" text="正在读取日志…" />
+            <NAlert v-else-if="depLog.error" type="error" :bordered="false" role="alert">
+              <span class="cp-break">日志读取失败。{{ depLog.error }}</span>
+            </NAlert>
+            <EmptyBox v-else-if="!depLog.log" text="该次部署暂无日志输出" />
+            <div v-else :key="depLog.id" class="log-view dep-log" tabindex="0" :aria-label="`部署日志 #${depLog.id}`">{{ depLog.log }}</div>
+          </section>
         </div>
       </div>
 
@@ -802,7 +829,7 @@ watch(
               role="button" tabindex="0" :aria-label="`查看 nginx 配置 ${c.name}`"
               @click="selConfig(c)" @keyup.enter="selConfig(c)" @keyup.space.prevent="selConfig(c)"
             >
-              <NIcon :component="icons.GlobeOutline" :size="15" :color="c.analysis.ssl ? 'var(--cp-ok)' : 'var(--cp-text-mute)'" />
+              <NIcon :component="icons.GlobeOutline" :size="16" :color="c.analysis.ssl ? 'var(--cp-ok)' : 'var(--cp-text-mute)'" />
               <div style="min-width: 0">
                 <div class="ngx-name cp-prose" :title="c.name">{{ c.name }}</div>
                 <!-- 域名多于两个时原先一刀砍掉，看起来就像「这份配置只管这两个域名」；
@@ -877,7 +904,7 @@ watch(
       <div v-else-if="tab === 'ssl'">
         <NSpace vertical :size="16">
           <NSpace align="center" :size="8">
-            <NIcon :component="icons.ShieldCheckmarkOutline" :size="20" color="var(--cp-brand-soft)" />
+            <NIcon :component="icons.ShieldCheckmarkOutline" :size="20" color="var(--cp-text-dim)" />
             <NText style="font-size: var(--fs-sm)">{{ app.domain || '（未配置域名）' }}</NText>
             <NTag v-if="app.domain" size="tiny" :bordered="false" type="info">Let's Encrypt</NTag>
           </NSpace>
@@ -906,41 +933,43 @@ watch(
    的 flex-wrap 换行；折行方式不能再在这里写一遍，组件 scoped 样式排在 style.css 之后、
    同特异度时会把 .cp-prose 的声明按回去。 */
 .ad-title {
-  margin: 0; font-size: var(--fs-title); font-weight: 500; color: var(--cp-text-strong);
-  min-width: 0; max-width: clamp(140px, 22vw, 320px);
+  margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--cp-text-strong);
+  min-width: 0; max-width: clamp(160px, 28vw, 480px);
 }
 .ad-status { margin-left: var(--space-1); flex-shrink: 0; }
 .ad-sub { margin: var(--space-1) 0 var(--space-4); font-size: var(--fs-xs); color: var(--cp-text-mute); overflow-wrap: anywhere; }
 .ad-missing { color: var(--cp-warn); }
 .res-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 .split-view { display: flex; align-items: flex-start; gap: var(--space-3); }
-.dep-list { width: 300px; flex-shrink: 0; border-right: 1px solid var(--cp-border); padding-right: var(--space-3); }
-.dep-item { padding: var(--space-3); border-radius: var(--radius); cursor: pointer; transition: background var(--dur-fast) var(--ease); }
-/* 部署记录行是 space-between 的两段文字：时间戳比列宽长时先收缩自己，
-   不然右侧状态标签会被挤出 300px 的列表外（裁半截的老症状）。
-   收缩保留、折行交给文本上的 .cp-break：这条 :deep 的权重压过全局类，
-   所以 nowrap 必须从这里删干净，否则「#7 · 2026-10-11T09:」这种半截时间戳
-   既读不全也没有 title 可看。 */
-.dep-item :deep(.n-space) { min-width: 0; }
-.dep-item :deep(.n-space > *:first-child) { min-width: 0; }
-.dep-item :deep(.cp-status) { flex-shrink: 0; }
+.dep-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--cp-text-dim); font-size: var(--fs-sm); }
+.dep-toolbar strong { font-weight: 600; color: var(--cp-text-strong); font-size: var(--fs-md); }
+.dep-warning { color: var(--cp-warn); font-size: var(--fs-sm); overflow-wrap: anywhere; margin-bottom: var(--space-3); }
+.dep-list { width: 320px; flex-shrink: 0; border-right: 1px solid var(--cp-border); padding-right: var(--space-3); max-height: max(420px, calc(var(--viewport-h) - 320px)); overflow-y: auto; }
+.dep-item { display: block; width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3); border: none; border-radius: var(--radius); background: transparent; color: var(--cp-text-dim); cursor: pointer; text-align: left; font: inherit; font-size: var(--fs-xs); transition: background-color var(--dur-fast) var(--ease); }
+.dep-id { font: 500 var(--fs-sm) var(--font-mono); color: var(--cp-text-strong); overflow-wrap: anywhere; }
+.dep-item :deep(.n-space > *:first-child) { min-width: 0; flex: 0 1 52px; }
+.dep-item :deep(.n-space > *:last-child) { flex-shrink: 0; }
+.dep-item:focus-visible { outline-offset: -2px; }
 .dep-item:hover { background: var(--cp-hover); }
-.dep-item.active { background: var(--cp-selected); }
+.dep-item.active { background: var(--cp-selected); box-shadow: inset 3px 0 var(--cp-brand); }
+.dep-output { flex: 1; min-width: 0; width: 100%; }
 .dep-log { flex: 1; min-width: 0; min-height: 420px; max-height: calc(var(--viewport-h) - 320px); box-shadow: var(--shadow-log-inset); }
-.dep-log-empty { color: var(--cp-text-mute); }
 .ngx-list { width: 260px; flex-shrink: 0; border-right: 1px solid var(--cp-border); padding-right: var(--space-3); }
-.ngx-item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); cursor: pointer; transition: background var(--dur-fast) var(--ease); }
+.ngx-item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); cursor: pointer; transition: background-color var(--dur-fast) var(--ease); }
 .ngx-item:hover { background: var(--cp-hover); }
-.ngx-item.active { background: var(--cp-selected); }
+.ngx-item.active { background: var(--cp-selected); box-shadow: inset 3px 0 var(--cp-brand); }
 .ngx-item > div { min-width: 0; }
 /* nginx 列表的两行文字（配置名 + server_name）在 260px 侧栏里，原先各裁一行、且没有 title：
    一个 vhost 挂两个域名时第二个永远看不见，而这一列正是"哪个配置文件管哪个域名"的判据。
    折行方式统一交 .cp-prose（三行封顶），本地只留字号与颜色。 */
-.ngx-name { font-size: var(--fs-xs); color: var(--cp-text); font-weight: 550; }
+.ngx-name { font-size: var(--fs-xs); color: var(--cp-text); font-weight: 500; }
 .ngx-dom { font-size: var(--fs-2xs); color: var(--cp-text-mute); }
 @media (max-width: 900px) {
+  .ad-title { font-size: 20px; }
   .split-view { flex-direction: column; }
   .dep-list, .ngx-list { width: 100%; border-right: 0; padding-right: 0; margin-bottom: var(--space-2); }
+  .dep-list { max-height: clamp(132px, 30vh, 264px); margin-bottom: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--cp-border); }
+  .dep-item { padding-inline: var(--space-2); }
   .ad-head-right { justify-content: flex-start; }
   .dep-log { min-height: 200px; max-height: 50vh; }
 }

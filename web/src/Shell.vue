@@ -128,12 +128,10 @@ const MENU_GROUPS: { label: string; icon: string; items: string[] }[] = [
   { label: '面板管理', icon: 'SettingsOutline', items: ['/users', '/audit', '/settings'] },
 ];
 
-function menuItem(k: string, iconSize = 18) {
-  return { label: TITLES[k], key: k, icon: ico(MENU_ICON[k], iconSize) };
+function menuItem(k: string) {
+  return { label: TITLES[k], key: k, icon: ico(MENU_ICON[k], 18) };
 }
 
-/* 两级图标不同尺寸：一级是章节块（18px），二级是细项（16px）——图标大小
-   也是层级语言的一部分，跟字号/缩进一起把"父强子弱"读出来。 */
 const menuOptions = computed(() => {
   const out: any[] = [menuItem('/dashboard')];
   for (const g of MENU_GROUPS) {
@@ -145,7 +143,7 @@ const menuOptions = computed(() => {
         label: g.label,
         key: `grp:${g.label}`,
         icon: ico(g.icon, 18),
-        children: keys.map((k) => menuItem(k, 16)),
+        children: keys.map(menuItem),
       });
     }
   }
@@ -330,7 +328,7 @@ function toggleTheme(ev: MouseEvent) {
       v-if="!isMobile"
       collapse-mode="width"
       :collapsed-width="68"
-      :width="208"
+      :width="viewport >= 1200 ? 240 : 208"
       :collapsed="collapsed"
       bordered
       :native-scrollbar="false"
@@ -342,8 +340,8 @@ function toggleTheme(ev: MouseEvent) {
       </div>
       <nav class="cp-nav" aria-label="主导航">
         <NMenu
-          :indent="18"
-          :collapsed-icon-size="19"
+          :indent="16"
+          :collapsed-icon-size="18"
           :collapsed="collapsed"
           :collapsed-width="68"
           :value="active"
@@ -365,7 +363,7 @@ function toggleTheme(ev: MouseEvent) {
         </template>
         <nav class="cp-nav" aria-label="主导航">
           <NMenu
-            :indent="18"
+            :indent="16"
             :value="active"
             :options="menuOptions"
             :expanded-keys="expandedKeys"
@@ -382,7 +380,7 @@ function toggleTheme(ev: MouseEvent) {
           <NButton
             quaternary size="small" :title="navLabel" :aria-label="navLabel"
             :aria-expanded="isMobile ? drawer : !collapsed"
-            :icon="ico('MenuOutline', 20)"
+            :icon="ico('MenuOutline', 18)"
             @click="isMobile ? (drawer = true) : (collapsed = !collapsed)"
           />
           <template v-if="activeGroup && !isMobile">
@@ -411,7 +409,7 @@ function toggleTheme(ev: MouseEvent) {
             <button class="user-chip" type="button" aria-haspopup="menu" :aria-label="`账号菜单，当前：${displayName}`">
               <span class="avatar">
                 <img v-if="avatarUrl" :src="avatarUrl" alt="" />
-                <NIcon v-else :component="icons.PersonCircleOutline" :size="24" />
+                <NIcon v-else :component="icons.PersonCircleOutline" :size="18" />
               </span>
               <span v-if="!isMobile" class="user-name">{{ displayName }}</span>
               <NIcon v-if="!isMobile" :component="icons.ChevronForwardOutline" :size="12" class="chip-caret" aria-hidden="true" />
@@ -530,25 +528,23 @@ function toggleTheme(ev: MouseEvent) {
   border-radius: var(--radius-pill);
   background: var(--cp-brand);
 }
-.cp-nav :deep(.n-menu:not(.n-menu--collapsed) .n-menu-item-content) { padding-left: 14px !important; }
-.cp-nav :deep(.n-menu:not(.n-menu--collapsed) .n-submenu-children .n-menu-item-content) { padding-left: 30px !important; }
-.cp-nav :deep(.n-submenu-children .n-menu-item),
-.cp-nav :deep(.n-submenu-children .n-menu-item-content) { height: 36px; }
-.cp-nav :deep(.n-menu-item-content-header) { font-size: var(--fs-md); font-weight: 550; }
+.cp-nav :deep(.n-menu:not(.n-menu--collapsed) .n-menu-item-content) { padding-left: 12px !important; }
+.cp-nav :deep(.n-menu:not(.n-menu--collapsed) .n-submenu-children .n-menu-item-content) { padding-left: 28px !important; }
+.cp-nav :deep(.n-menu-item-content-header) { font-size: var(--fs-md); font-weight: 500; }
 .cp-nav :deep(.n-submenu-children .n-menu-item-content-header) { font-size: var(--fs-sm); font-weight: 400; }
-.cp-nav :deep(.n-menu-item-content--selected .n-menu-item-content-header) { font-weight: 650; }
+.cp-nav :deep(.n-menu-item-content--selected .n-menu-item-content-header) { font-weight: 600; }
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 22px;
+  gap: 12px;
+  padding: 0 var(--space-5);
   height: var(--header-h);
   border-bottom: 1px solid var(--cp-border);
   white-space: nowrap;
 }
 .logo.mini { padding: 0; justify-content: center; }
-.logo-text { font-size: 17px; font-weight: 650; letter-spacing: -0.025em; color: var(--cp-text-strong); }
-.logo-text b { color: var(--cp-brand); }
+.logo-text { font-size: 16px; font-weight: 600; color: var(--cp-text-strong); }
+.logo-text b { font-weight: inherit; }
 .cp-main {
   flex: 1;
   min-width: 0;
@@ -572,7 +568,7 @@ function toggleTheme(ev: MouseEvent) {
 .cp-location, .cp-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .cp-tools { flex-shrink: 0; }
@@ -598,12 +594,11 @@ function toggleTheme(ev: MouseEvent) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 6px var(--space-5);
+  padding: 4px var(--space-5);
   border-top: 1px solid var(--cp-border);
   background: var(--cp-bg);
   font-size: var(--fs-xs);
   color: var(--cp-text-mute);
-  letter-spacing: 0.02em;
 }
 .cp-footer-ver { font-variant-numeric: tabular-nums; }
 /* 切页叠层：旧页面绝对定位后不占高度，新页面立即接管布局，中间没有空窗期。
@@ -619,8 +614,9 @@ function toggleTheme(ev: MouseEvent) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 4px var(--space-2);
-  border-radius: var(--radius-pill);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
   border: 1px solid transparent;
   background: transparent;
   color: var(--cp-text-dim);
@@ -634,21 +630,21 @@ function toggleTheme(ev: MouseEvent) {
   line-height: 1;
 }
 .user-chip:hover {
-  background: var(--cp-selected);
-  border-color: var(--cp-brand);
-  color: var(--cp-brand);
+  background: var(--cp-hover);
+  border-color: var(--cp-border);
+  color: var(--cp-text-strong);
 }
 .avatar {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: var(--cp-selected);
-  color: var(--cp-brand);
+  background: var(--cp-bg-soft);
+  color: var(--cp-text-dim);
 }
 .avatar img {
   width: 100%;
@@ -705,7 +701,7 @@ function toggleTheme(ev: MouseEvent) {
 }
 @media (max-width: 900px) {
   .cp-header {
-    padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
     gap: var(--space-1);
   }
   .cp-location, .cp-tools { gap: var(--space-1); }

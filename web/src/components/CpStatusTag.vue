@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 1Panel 的 <Status> 组件等价物：el-tag size=small round effect=light + 一张
+ * 1Panel 的 <Status> 组件等价物：el-tag size=small effect=light + 一张
  * 全站通用的状态→语义色映射（照抄 status/index.vue 的原文分集，不做删减）。
  */
 import { computed } from 'vue';
@@ -33,7 +33,7 @@ const label = computed(() => props.text || props.status || '-');
 
 <template>
   <span class="cp-status" :class="{ 'is-disabled': operate === false }">
-    <NTag size="small" round :bordered="false" :type="type">
+    <NTag size="small" :bordered="false" :type="type">
       <span class="cp-status-inner">
         <span v-if="loading" class="cp-status-spin" aria-hidden="true"></span>{{ label }}
       </span>
@@ -43,14 +43,14 @@ const label = computed(() => props.text || props.status || '-');
 
 <style scoped>
 .cp-status { display: inline-flex; align-items: center; }
-.cp-status-inner { display: inline-flex; align-items: center; gap: 5px; }
+.cp-status-inner { display: inline-flex; align-items: center; gap: 4px; }
 .cp-status-spin {
   width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor;
   border-top-color: transparent; display: inline-block; animation: cp-status-rot 0.8s linear infinite;
 }
 @keyframes cp-status-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .cp-status-spin { animation-duration: 2.4s; }
+  .cp-status-spin { animation: none; }
 }
 /* 1Panel 的禁用态：整块降透明度并去色，同时 cursor 明确不许点 */
 .cp-status.is-disabled :deep(.n-tag) { opacity: 0.55; filter: grayscale(1); }

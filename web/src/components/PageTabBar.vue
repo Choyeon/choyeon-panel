@@ -53,27 +53,27 @@ function onKey(event: KeyboardEvent, index: number) {
 </template>
 
 <style scoped>
-.ptb { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 14px; min-width: 0; }
-.ptb-tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; gap: 6px; }
+.ptb { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 12px; min-width: 0; }
+.ptb-tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; gap: 4px; }
 .ptb-tab {
   flex-shrink: 0;
-  padding: 0 10px;
-  min-height: 50px;
+  padding: 0 12px;
+  min-height: 48px;
   color: var(--cp-text-dim);
   background: none;
   font: inherit;
   font-size: var(--fs-sm);
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   cursor: pointer;
   transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .ptb-tab:hover { color: var(--cp-brand); background: var(--cp-hover); }
 .ptb-tab:focus-visible { outline-offset: -3px; }
 .ptb-tab.on { color: var(--cp-brand); border-color: currentColor; font-weight: 600; }
-.ptb-extra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 8px; margin-left: auto; }
+.ptb-extra { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 8px; margin-left: auto; }
 .ptb-extra:empty { display: none; }
-.ptb-dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--cp-err); margin-right: 5px; }
+.ptb-dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--cp-err); margin-right: 4px; }
 .ptb-dot.show { display: inline-block; }
 @media (max-width: 900px) {
   .ptb { padding: 0 8px; }

@@ -58,7 +58,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut));
 
 <template>
   <button type="button" class="finder" aria-label="搜索页面" aria-haspopup="dialog" @click="open">
-    <NIcon :component="icons.SearchOutline" :size="mobile ? 19 : 16" />
+    <NIcon :component="icons.SearchOutline" :size="18" />
     <template v-if="!mobile">搜索页面 <kbd>{{ shortcut }}</kbd></template>
   </button>
   <NModal v-model:show="visible" preset="card" title="搜索页面" class="finder-dialog"
@@ -91,22 +91,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut));
   cursor: pointer;
 }
 .finder {
-  padding: 0 9px;
+  padding: 0 8px 0 12px;
   height: 32px;
   font-size: var(--fs-sm);
   color: var(--cp-text-dim);
   border: 1px solid var(--cp-border);
   background: var(--cp-bg-2);
 }
-kbd { margin-left: 12px; font: 12px var(--font-mono); }
+kbd {
+  padding: 0 4px;
+  margin-left: 16px;
+  border: 1px solid var(--cp-border);
+  border-radius: var(--radius-sm);
+  background: var(--cp-bg-1);
+  color: var(--cp-text-dim);
+  font: 12px/18px var(--font-mono);
+}
 .results { max-height: min(360px, calc(var(--viewport-h) * 0.5)); overflow-y: auto; margin-top: var(--space-3); }
-.results button { background: none; color: var(--cp-text); padding: 0 12px; height: 42px; width: 100%; border: none; }
+.results button { background: none; color: var(--cp-text); padding: 0 12px; height: 40px; width: 100%; border: none; }
 .results .mono { margin-left: auto; color: var(--cp-text-mute); font-size: var(--fs-xs); }
 .results button[aria-selected=true] { background: var(--cp-selected); color: var(--cp-brand); }
 .finder:hover, .results button:hover { background: var(--cp-hover); color: var(--cp-brand); }
 p { color: var(--cp-text-dim); text-align: center; }
 @media (max-width: 900px) {
   .finder { width: 44px; height: 44px; justify-content: center; border: none; background: transparent; }
-  .results button { height: 46px; }
+  .results button { height: 44px; }
 }
 </style>

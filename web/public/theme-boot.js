@@ -8,7 +8,7 @@
     var dark = m === 'auto' ? window.matchMedia('(prefers-color-scheme: dark)').matches : m === 'dark';
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#101722' : '#f4f7fb');
+    if (meta) meta.setAttribute('content', dark ? '#121417' : '#f5f6f8');
   } catch (e) {
     /* 隐私模式下 localStorage 不可用时忽略 */
   }

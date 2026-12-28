@@ -4,8 +4,8 @@ type VTDocument = Document & {
   startViewTransition?: (cb: () => void | Promise<void>) => { finished: Promise<void> };
 };
 
-const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const DUR = 480;
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const DUR = 320;
 
 // 圆形扩散（切到深色）/ 圆形收缩（切回浅色）的主题切换动效。
 // 依据 View Transitions 的两张 root 快照：扩散时移动的是 new 层，收缩时移动的是 old 层，

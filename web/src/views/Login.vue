@@ -69,9 +69,9 @@ async function readStatus() {
 onMounted(readStatus);
 
 const features = [
-  { icon: 'ApplicationsOutline', text: '部署应用，查看日志与版本记录' },
-  { icon: 'PulseOutline', text: '监控资源占用，跟进异常告警' },
-  { icon: 'LayersOutline', text: '管理数据库与定时备份' },
+  { icon: 'ApplicationsOutline', text: '部署应用，查看日志和版本记录' },
+  { icon: 'PulseOutline', text: '监控主机资源，处理告警' },
+  { icon: 'LayersOutline', text: '管理数据库，安排定时备份' },
 ];
 
 function validate(): string {
@@ -133,32 +133,32 @@ async function submit() {
 
 <template>
   <main class="wrap">
-    <div class="left cp-rise">
+    <div class="left">
       <div class="brand">
         <LogoMark :size="36" />
         <span>choyeon <b>panel</b></span>
       </div>
-      <h1>服务器管理面板</h1>
+      <h1>Linux 服务器管理</h1>
       <ul class="feats">
         <li v-for="f in features" :key="f.icon">
-          <NIcon :component="icons[f.icon]" :size="19" aria-hidden="true" />
+          <NIcon :component="icons[f.icon]" :size="18" aria-hidden="true" />
           <span>{{ f.text }}</span>
         </li>
       </ul>
     </div>
 
-    <div class="right cp-rise" style="--i: 1">
+    <div class="right">
       <div class="card">
-        <h2>{{ checking || statusFailed ? '连接面板' : needsSetup ? '初始化面板' : codeVisible ? '两步验证' : '欢迎回来' }}</h2>
+        <h2>{{ checking || statusFailed ? '连接面板' : needsSetup ? '初始化面板' : codeVisible ? '两步验证' : '登录面板' }}</h2>
         <p v-if="!checking && !statusFailed" class="sub">
-          {{ needsSetup ? '创建首个管理员账号' : codeVisible ? '请输入验证器中的动态口令' : '登录 choyeon panel 管理服务器' }}
+          {{ needsSetup ? '创建首个管理员账号' : codeVisible ? '请输入验证器中的动态口令' : '使用面板账号登录' }}
         </p>
 
         <div v-if="err" id="cp-login-error" ref="errAlert" tabindex="-1" class="err-alert">
           <NAlert type="error" :bordered="false" size="small" role="alert" aria-live="assertive">{{ err }}</NAlert>
         </div>
 
-        <!-- 状态没读回来之前不渲染表单：否则全新安装会先闪一下「欢迎回来」，
+        <!-- 状态没读回来之前不渲染表单：否则全新安装会先闪一下「登录面板」，
              再跳成「初始化面板」，用户以为页面坏了。失败时给一个能点的重试。 -->
         <div v-if="checking" class="status-pending" role="status">正在检测面板状态…</div>
         <template v-else-if="statusFailed">
@@ -268,41 +268,41 @@ async function submit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(80px, 10vw, 160px);
+  gap: clamp(64px, 9vw, 144px);
   padding: 40px 24px;
-  background: radial-gradient(ellipse at 8% 12%, var(--cp-selected), transparent 55%), var(--cp-bg);
+  background: var(--cp-bg);
 }
-.left { min-width: 0; }
-.brand { display: flex; align-items: center; gap: 12px; color: var(--cp-text-strong); font-size: 22px; letter-spacing: -0.03em; font-weight: 650; }
-.brand b { color: var(--cp-brand); }
-h1 { margin: 32px 0 24px; color: var(--cp-text-strong); font-size: 36px; line-height: 1.35; letter-spacing: -0.02em; }
-.feats { display: grid; gap: 18px; list-style: none; margin: 0; padding: 0; }
+.left { min-width: 0; flex: 0 1 344px; }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--cp-text-strong); font-size: 20px; font-weight: 600; }
+.brand b { font-weight: inherit; }
+h1 { margin: 32px 0 20px; color: var(--cp-text-strong); font-size: var(--fs-3xl); font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.feats { display: grid; gap: 16px; list-style: none; margin: 0; padding: 0; }
 .feats li { display: flex; align-items: center; gap: 12px; color: var(--cp-text-dim); font-size: 15px; }
-.feats i { color: var(--cp-brand); }
+.feats i { color: var(--cp-text-dim); }
 .right { width: 400px; max-width: 100%; }
 .card {
   background: var(--cp-elevated);
   border: 1px solid var(--cp-border);
-  border-radius: 18px;
-  padding: 36px 32px;
-  box-shadow: var(--shadow-pop);
+  border-radius: var(--radius-xl);
+  padding: 32px;
 }
-.card h2 { margin: 0 0 6px; color: var(--cp-text-strong); font-size: 24px; line-height: 1.4; }
+.card h2 { margin: 0 0 8px; color: var(--cp-text-strong); font-size: var(--fs-xl); font-weight: 600; line-height: 1.4; }
 .err-alert { margin: 12px 0; }
 .status-pending { padding: 24px 0; text-align: center; color: var(--cp-text-mute); }
 .sub { margin: 0 0 24px; color: var(--cp-text-dim); font-size: var(--fs-sm); }
-.field label { display: block; font-size: var(--fs-sm); font-weight: 550; color: var(--cp-text-strong); margin-bottom: 8px; }
-.field :deep(.n-input) { --n-height: 44px !important; font-size: 15px; }
-.card :deep(.n-button) { min-height: 44px; margin-top: 6px; }
+.field label { display: block; font-size: var(--fs-sm); font-weight: 500; color: var(--cp-text-strong); margin-bottom: 8px; }
+.field :deep(.n-input) { min-height: 44px; font-size: 15px; }
+.card :deep(.n-button) { min-height: 44px; margin-top: 8px; }
 .hint { margin: var(--space-2) 0 0; font-size: var(--fs-xs); color: var(--cp-text-mute); }
 @media (max-width: 900px) {
   .wrap { flex-direction: column; gap: 24px; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .left { flex: none; }
   h1, .feats { display: none; }
   .field :deep(.n-input) { font-size: 16px; }
 }
 @media (max-width: 480px) {
-  .card { padding: 26px 20px; }
-  .card h2 { font-size: 21px; }
-  .sub { margin-bottom: 18px; }
+  .card { padding: 24px 20px; }
+  .card h2 { font-size: 20px; }
+  .sub { margin-bottom: 16px; }
 }
 </style>
